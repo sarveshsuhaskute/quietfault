@@ -267,7 +267,8 @@ algorithm in 8 variants and worse in 4, and it was level with simulated annealin
 difference. The advantage of QuietFault is reliability: it came within 10 % of the smallest known fault in 14 of 15 variants, the
 genetic algorithm in 8 and simulated annealing in 10. It also depends less on luck: with another
 search seed its result changes by about 2 % on average, that of the genetic algorithm by about 14 % and that of simulated
-annealing by about 27 %. With fewer than about
+annealing by about 27 %. On the development half this advantage is much smaller, about 10 % against 13 %, so it should not be
+overrated. With fewer than about
 1000 runs the two rivals are ahead, because QuietFault is still sweeping. So the special search is useful, but a standard genetic
 algorithm would also have been a good choice.
 
