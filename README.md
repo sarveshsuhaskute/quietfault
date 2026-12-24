@@ -30,7 +30,7 @@ make avr
 ```
 
 `make avr` builds avr-gcc and simavr from the official source code into `~/.quietfault/toolchain`. It checks every
-download against a fixed checksum and needs no administrator rights. It takes a while (about AVR_MINUTES minutes on an M3 Pro),
+download against a fixed checksum and needs no administrator rights. It takes a while (about 17 minutes on an M3 Pro),
 but only once. Without it everything still works, except that results are marked "confirmation not done".
 
 Check that all is well:
