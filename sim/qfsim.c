@@ -174,7 +174,9 @@ static void check_hazards(qf_world *w)
 
 static void hash_output(qf_world *w, uint32_t what)
 {
-    w->res->output_hash = mix(w->res->output_hash ^ (((uint64_t)(uint32_t)w->step << 32) | what));
+    /* A sum, so the order inside one step does not matter: on the AVR the UART
+     * bytes leave the queue a little after the pins have changed. */
+    w->res->output_hash += mix(((uint64_t)(uint32_t)w->step << 32) | what);
 }
 
 static void record(qf_world *w)

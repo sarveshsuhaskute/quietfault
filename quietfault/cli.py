@@ -184,6 +184,10 @@ def cmd_confirm(args) -> int:
     return 0 if conf["agreed"] == conf["total"] else 1
 
 
+def _when(o: dict) -> str:
+    return o["verdict"] + (f", {o['hazard_s']:.1f} s" if o["hazard_s"] >= 0 else "")
+
+
 def print_confirm(conf: dict) -> None:
     if not conf["done"]:
         print(f"Confirmation: NOT DONE. {conf['reason']}")
@@ -197,8 +201,8 @@ def print_confirm(conf: dict) -> None:
             what = i["faults"][0]["type"] if i["faults"] else "healthy"
             a, b = i["native"], i["avr"]
             print(f"  {'agree   ' if i['agree'] else 'DISAGREE'} {i['scenario']:<13} {what:<14} "
-                  f"native {a['verdict']:<6} {a['hazard_s']:>8.1f} s | AVR {b['verdict']:<6} {b['hazard_s']:>8.1f} s"
-                  f"{'   bit-identical outputs' if i['identical'] else ''}")
+                  f"native {_when(a):<18} | AVR {_when(b):<18}"
+                  f"{'   identical outputs' if i['identical'] else ''}")
             if not i["agree"]:
                 print(f"           {i['note']}")
     print(f"\nBackends agree on {conf['agreed']} of {conf['total']} runs.")

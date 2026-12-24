@@ -202,8 +202,8 @@ def render_html(r: dict) -> str:
         for part in ("original", "fixed"):
             for i in (conf.get(part) or {}).get("items", []):
                 rows.append([part, i["scenario"], i["faults"][0]["type"] if i["faults"] else "healthy",
-                             f"{i['native']['verdict']}, {i['native']['hazard_s']:.1f} s",
-                             f"{i['avr']['verdict']}, {i['avr']['hazard_s']:.1f} s",
+                             *(i[b]["verdict"] + (f", {i[b]['hazard_s']:.1f} s" if i[b]["hazard_s"] >= 0 else "")
+                               for b in ("native", "avr")),
                              ("yes" if i["agree"] else "NO") + ". " + i["note"]])
         h.append(_table(["Firmware", "Scenario", "Fault", "Native", "AVR", "Agree"], rows))
     return (f"<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' "
