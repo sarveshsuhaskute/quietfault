@@ -1,0 +1,93 @@
+name: fridge
+title: Medicine fridge
+summary: Keeps medicine between 2 and 8 °C. The sensor measures the air, the medicine follows slowly.
+
+model:
+  dt_s: 2.0
+  states: [medicine, air, cold]
+  main_state: air
+  params:
+    ambient: 25.0
+    cool: 0.013         # °C per second of cooling power
+    door: 0             # 1 = open
+    temp0: 4.6
+
+sensors:
+  - {name: temperature, title: Temperature sensor, kind: adc, channel: 0, unit: "°C", lo: -10, hi: 30, noise_sd: 0.08}
+  - {name: door, title: Door switch, kind: digital, channel: 2, open: door closed, closed: door open}
+
+actuators:
+  - {name: compressor, title: Compressor}
+
+firmware:
+  tick_ms: 100
+  sample_ms: 2000
+  samples_per_control: 5
+  states: {0: starting, 1: idle, 2: cooling, 9: safe state}
+  builtin_checks:
+    - {name: too warm for 10 min alarm, sensor: temperature, above: 8, code: 20}
+    - {name: too cold for 10 min alarm, sensor: temperature, below: 2, code: 21}
+
+hazards:
+  - name: too_warm
+    title: Medicine too warm for too long
+    state: medicine
+    above: 8.0
+    hold_s: 600
+    driver: {actuator: compressor, active: false}
+  - name: too_cold
+    title: Medicine too cold for too long
+    state: medicine
+    below: 2.0
+    hold_s: 600
+    driver: {actuator: compressor, active: true}
+
+warnings: [alarm, uart, safe_state]
+grace_s: 300
+
+scenarios:
+  normal:
+    title: Quiet day
+    length_s: 14400
+  busy_door:
+    title: Door opened often
+    length_s: 14400
+    events:
+      - {t: 2000, param: door, value: 1}
+      - {t: 2090, param: door, value: 0}
+      - {t: 5000, param: door, value: 1}
+      - {t: 5120, param: door, value: 0}
+      - {t: 8600, param: door, value: 1}
+      - {t: 8690, param: door, value: 0}
+  heatwave:
+    title: Hot room
+    length_s: 14400
+    params: {ambient: 28}
+    events:
+      - {t: 4000, param: ambient, value: 33}
+
+faults:
+  max_duration_s: 7200
+  duration_step_s: 60
+  start_step_s: 120
+  max_delay_s: 1800
+
+guards:
+  range: {lo_code: 51, hi_code: 972, steps: 1}
+  rate: {max_step: 1.0}                    # °C per 10 s control step
+  stuck: {limit_s: 50}
+  response: {window_s: 600, min_change: -0.5}
+  max_on: {limit_s: 1800}
+  cross: {hold_s: 60, defines: {QF_CROSS_DOOR_RISE: 40}}
+
+shipped:
+  range: {}
+  rate: {}
+
+guard_tests:
+  range: {scenario: normal, type: disconnected, sensor: temperature, start_s: 3000, duration_s: 600, param: 1}
+  rate: {scenario: normal, type: offset, sensor: temperature, start_s: 3000, duration_s: 3000, param: 0.1}
+  stuck: {scenario: normal, type: stuck_last, sensor: temperature, start_s: 3000, duration_s: 3000}
+  response: {scenario: normal, type: stuck_value, sensor: temperature, start_s: 3000, duration_s: 4000, param: 0.4}
+  max_on: {scenario: normal, type: stuck_value, sensor: temperature, start_s: 3000, duration_s: 6000, param: 0.4}
+  cross: {scenario: normal, type: stuck_digital, sensor: door, start_s: 3000, duration_s: 3000, param: 1}

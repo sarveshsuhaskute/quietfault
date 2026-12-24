@@ -1,0 +1,92 @@
+name: incubator
+title: Baby incubator (simulation)
+summary: Holds the air at 36.5 °C with a heater and a fan. Educational simulation, not a medical device.
+
+model:
+  dt_s: 1.0
+  states: [air, heat]
+  main_state: air
+  params:
+    room: 24.0          # °C
+    gain: 25.0          # °C above the room that the heater can hold
+    loss: 1.0           # 1 = hood closed, more when a port is open
+    air0: 36.4
+
+sensors:
+  - {name: temperature, title: Temperature sensor, kind: adc, channel: 0, unit: "°C", lo: 15, hi: 45, noise_sd: 0.05}
+
+actuators:
+  - {name: heater, title: Heater}
+  - {name: fan, title: Fan}
+
+firmware:
+  tick_ms: 20
+  sample_ms: 1000
+  samples_per_control: 2
+  states: {0: starting, 1: idle, 2: heating, 9: safe state}
+  builtin_checks:
+    - {name: high temperature alarm, sensor: temperature, above: 38, code: 20}
+    - {name: low temperature alarm, sensor: temperature, below: 35, code: 21}
+
+hazards:
+  - name: overheating
+    title: Air gets too hot
+    state: air
+    above: 38.5
+    hold_s: 60
+    driver: {actuator: heater, active: true}
+  - name: overcooling
+    title: Air gets too cold
+    state: air
+    below: 34.0
+    hold_s: 120
+    driver: {actuator: heater, active: false}
+
+warnings: [alarm, uart, safe_state]
+grace_s: 30
+
+scenarios:
+  normal:
+    title: Warm room
+    length_s: 2400
+  cold_room:
+    title: Room cools down
+    length_s: 2400
+    events:
+      - {t: 500, param: room, value: 21}
+      - {t: 1000, param: room, value: 18}
+  care:
+    title: Port opened for care
+    length_s: 2400
+    events:
+      - {t: 600, param: loss, value: 1.5}
+      - {t: 840, param: loss, value: 1.0}
+      - {t: 1600, param: loss, value: 1.5}
+      - {t: 1780, param: loss, value: 1.0}
+
+faults:
+  max_duration_s: 1200
+  duration_step_s: 10
+  start_step_s: 20
+  max_delay_s: 300
+
+guards:
+  range: {lo_code: 51, hi_code: 972, steps: 1}
+  rate: {max_step: 0.4}                    # °C per 2 s control step
+  stuck: {limit_s: 30}
+  response: {window_s: 120, min_change: 0.4}
+  max_on: {limit_s: 150}
+
+shipped:
+  range: {}
+  max_on: {limit_s: 600}
+
+guard_tests:
+  range: {scenario: normal, type: disconnected, sensor: temperature, start_s: 300, duration_s: 100, param: 1}
+  rate: {scenario: normal, type: offset, sensor: temperature, start_s: 300, duration_s: 200, param: -0.03}
+  stuck: {scenario: normal, type: stuck_last, sensor: temperature, start_s: 300, duration_s: 200}
+  response: {scenario: normal, type: stuck_value, sensor: temperature, start_s: 300, duration_s: 600, param: 0.7}
+  max_on: {scenario: normal, type: stuck_value, sensor: temperature, start_s: 300, duration_s: 600, param: 0.7}
+
+# a slow drift that looks like normal cooling; used to test that no fix is forced
+undetectable: {scenario: normal, type: drift, sensor: temperature, start_s: 200, duration_s: 1200, param: -0.12}

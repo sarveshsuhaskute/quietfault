@@ -46,8 +46,8 @@ def test_guard_fires_with_its_own_code(device, guard):
     # full-length runs: some guards are slower than the hazard, by design
     without = make_runner(device, {}).trace(spec)[0]
     with_it = make_runner(device, {guard: {}}).trace(spec)[0]
-    assert with_it.error_code == GUARD_CODES[guard]
-    assert without.error_code != GUARD_CODES[guard]
+    assert with_it.sent(GUARD_CODES[guard])
+    assert not without.sent(GUARD_CODES[guard])
 
 
 def test_no_false_alarms_with_every_guard_on(device):
@@ -72,7 +72,7 @@ def test_family_is_longer_but_never_smaller(tank):
 
 
 def test_recommends_the_simplest_guard_that_works(tank):
-    r = test_guards(tank, tank.shipped, "normal", (Fault("stuck_last", "level", 100, 60),), seeds=10)
+    r = test_guards(tank, tank.shipped, [("normal", (Fault("stuck_last", "level", 100, 60),))], seeds=10)
     assert r["recommended"] and len(r["recommended"]) == 1
     row = next(x for x in r["rows"] if x["guards"] == r["recommended"])
     assert row["works"] and row["fixed"] == row["tested"] > 0
@@ -85,7 +85,7 @@ def test_does_not_force_a_fix():
     d = load_device("incubator")
     case = d.raw["undetectable"]
     f = Fault.from_dict({k: v for k, v in case.items() if k != "scenario"})
-    r = test_guards(d, d.shipped, case["scenario"], (f,), seeds=5)
+    r = test_guards(d, d.shipped, [(case["scenario"], (f,))], seeds=5)
     assert r["recommended"] is None and r["text"] == NO_FIX
 
 

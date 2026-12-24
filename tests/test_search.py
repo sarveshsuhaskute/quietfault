@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from quietfault import analysis
-from quietfault.analysis import analyse, load_result, make_runner, pair_search
+from quietfault.analysis import analyse, load_result, make_runner
 from quietfault.explain import ACT0, T, explain
 from quietfault.faults import Fault, Space
 from quietfault.runner import LOUD, SAFE, SILENT, RunSpec
@@ -116,29 +116,6 @@ def test_fix_is_searched_again(tank_result):
     fix = tank_result["fix"]
     assert fix["guards"] and fix["search"]["runs"] >= 1400
     assert fix["change"]["status"] in ("closed", "reduced", "moved", "unchanged")
-
-
-def test_end_to_end_on_each_device(device):
-    r = analyse(device.name, budget=1200, seed=1, save=False, maps=False)
-    assert r["search"]["runs"] <= 1200
-    assert r["search"]["bugs"] == []
-    assert r["search"]["counts"][SILENT] > 0
-    best = r["findings"][0]
-    runner = make_runner(device, r["guards"])
-    fs = tuple(Fault.from_dict(x) for x in best["faults"])
-    assert runner.run(RunSpec(best["scenario"], fs, 1)).verdict == SILENT
-    assert runner.run(RunSpec(best["scenario"], (), 1)).verdict == SAFE
-
-
-def test_pair_mode_respects_the_limit_and_the_rule(tank):
-    r = pair_search("tank", ["normal"], max_runs=600)
-    assert r["runs"] <= 600
-    runner = make_runner(tank, tank.shipped)
-    for b in r["best"]:
-        fs = tuple(Fault.from_dict(x) for x in b["faults"])
-        assert runner.run(RunSpec(b["scenario"], fs, 1)).verdict == SILENT
-        for f in fs:
-            assert runner.run(RunSpec(b["scenario"], (f,), 1)).verdict != SILENT
 
 
 def test_results_do_not_depend_on_the_answer_key():

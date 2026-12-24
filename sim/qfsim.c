@@ -320,6 +320,7 @@ void world_uart(qf_world *w, uint8_t byte)
             w->fw_state = w->rx_value;
             if (w->rx_value == 9) { warn(w, QF_WARN_SAFE); }
         } else if (w->rx_kind == 'E') {
+            if (w->rx_value < 64) { w->res->error_codes |= 1ULL << w->rx_value; }
             if (w->res->error_code == 0) { w->res->error_code = w->rx_value; }
             warn(w, QF_WARN_UART);
         }

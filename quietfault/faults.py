@@ -64,7 +64,7 @@ def severity(magnitude: float, duration_s: float, device: Device) -> float:
 
 
 def _num(v: float) -> str:
-    return f"{v:.4g}"
+    return f"{v:.6g}"
 
 
 def describe(fault: Fault, device: Device) -> str:

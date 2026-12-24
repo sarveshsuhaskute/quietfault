@@ -15,6 +15,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -112,11 +113,12 @@ def _once(out: Path, make) -> Path:
     """Build `out` exactly once, also when several processes want it."""
     if out.exists():
         return out
-    out.parent.mkdir(parents=True, exist_ok=True)
-    with open(out.parent / ".lock", "w") as lock:
+    locks = out.parent / ".locks"
+    locks.mkdir(parents=True, exist_ok=True)
+    with open(locks / out.name, "w") as lock:  # one lock per output, so builds run in parallel
         fcntl.flock(lock, fcntl.LOCK_EX)
         if not out.exists():
-            tmp = out.with_name(f"tmp-{os.getpid()}-{out.name}")
+            tmp = out.with_name(f"tmp-{os.getpid()}-{threading.get_ident()}-{out.name}")
             make(tmp)
             tmp.replace(out)
     return out
@@ -155,7 +157,7 @@ def _build_native(name: str, guards: GuardSet, extra: tuple[str, ...], sanitize:
     device = load_device(name)
     sources = [ROOT / s for s in FW_COMMON] + [device.dir / "firmware.c", device.dir / "model.c",
                                                ROOT / "sim/qfsim.c", ROOT / "sim/backend_native.c"]
-    flags = ["-std=c11", "-O2", "-ffp-contract=off", *WARNINGS, *firmware_defines(device, guards, extra)]
+    flags = ["-std=c11", "-O2", "-flto", "-ffp-contract=off", *WARNINGS, *firmware_defines(device, guards, extra)]
     if sanitize:
         flags += ["-fsanitize=undefined", "-fno-sanitize-recover=undefined"]
     digest = _digest(sources + _headers(), ["native", *flags])

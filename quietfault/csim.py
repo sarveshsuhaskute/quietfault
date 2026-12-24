@@ -49,7 +49,7 @@ class RawResult(C.Structure):
         ("hazard", C.c_int32), ("warn_kind", C.c_int32), ("hazard_s", C.c_double), ("warn_s", C.c_double),
         ("peak_error", C.c_double), ("end_s", C.c_double), ("error_code", C.c_int32),
         ("watchdog_resets", C.c_int32), ("switches", C.c_int32), ("trace_rows", C.c_int32),
-        ("output_hash", C.c_uint64),
+        ("error_codes", C.c_uint64), ("output_hash", C.c_uint64),
     ]
 
 

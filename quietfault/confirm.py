@@ -22,7 +22,7 @@ def compare_outcomes(device: Device, native, avr) -> dict:
         "hazard": native.hazard == avr.hazard,
         "hazard_time": same_time(native.hazard_s, avr.hazard_s),
         "warning_time": same_time(native.warn_s, avr.warn_s),
-        "error_code": native.error_code == avr.error_code,
+        "error_code": native.error_code == avr.error_code and native.codes == avr.codes,
         "watchdog_resets": native.watchdog_resets == avr.watchdog_resets,
     }
     identical = native.output_hash == avr.output_hash

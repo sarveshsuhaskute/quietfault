@@ -9,7 +9,7 @@ from itertools import combinations
 from .build import GuardSet, build_native
 from .devices import GUARD_TITLES, Device
 from .faults import Fault
-from .runner import SAFE, SILENT, Runner, RunSpec
+from .runner import SAFE, SILENT, Outcome, Runner, RunSpec, run_groups
 from .search import Hit
 
 NO_FIX = "No tested software check catches this; consider a second sensor."
@@ -22,10 +22,16 @@ def with_guards(device: Device, base: dict[str, dict], add: tuple[str, ...]) -> 
     return {**base, **{g: {} for g in add}}
 
 
+def healthy_specs(device: Device, seeds: int) -> list[RunSpec]:
+    return [RunSpec(s, (), 1000 + n) for s in device.scenarios for n in range(seeds)]
+
+
 def false_alarms(runner: Runner, seeds: int = 40) -> dict:
     """Share of healthy noisy runs in which the firmware warned."""
-    specs = [RunSpec(s, (), 1000 + n) for s in runner.device.scenarios for n in range(seeds)]
-    outs = runner.run_many(specs)
+    return _alarm_rate(runner.run_many(healthy_specs(runner.device, seeds)))
+
+
+def _alarm_rate(outs: list[Outcome]) -> dict:
     bad = sum(o.warned for o in outs)
     return {"runs": len(outs), "alarms": bad, "rate": bad / len(outs), "hazards": sum(o.verdict != SAFE for o in outs)}
 
@@ -44,10 +50,8 @@ def fault_family(device: Device, scenario: str, fault: Fault) -> list[Fault]:
     return out
 
 
-def _judge(device: Device, base: Runner, runner: Runner, scenario: str, family: list[tuple[Fault, ...]]) -> dict:
-    """Runs the family with and without the guard under several noise seeds."""
-    specs = [RunSpec(scenario, f, s) for f in family for s in CHECK_SEEDS]
-    before, after = base.run_many(specs), runner.run_many(specs)
+def _judge(before: list[Outcome], after: list[Outcome]) -> dict:
+    """Compares the same runs without and with the guard."""
     pairs = [(b, a) for b, a in zip(before, after) if b.verdict == SILENT]
     fixed = sum(a.verdict != SILENT for _, a in pairs)
     first = after[0]
@@ -55,15 +59,15 @@ def _judge(device: Device, base: Runner, runner: Runner, scenario: str, family: 
             "verdict": first.verdict, "code": first.error_code, "warn_s": first.warn_s}
 
 
-def test_guards(device: Device, base_guards: dict[str, dict], scenario: str, faults: tuple[Fault, ...],
+def test_guards(device: Device, base_guards: dict[str, dict], cases: list[tuple[str, tuple[Fault, ...]]],
                 pairs: bool = True, seeds: int = 40) -> dict:
-    """Tests all guards singly, then in pairs, and picks the simplest."""
+    """Tests all guards singly, then in pairs, and picks the simplest one that
+    handles every case: normally the smallest fault and its robust version."""
     base_set = GuardSet.of(device, base_guards)
     base = Runner(device, build_native(device, base_set))
-    if len(faults) == 1:
-        family = [(f,) for f in fault_family(device, scenario, faults[0])]
-    else:
-        family = [faults]
+    family = []
+    for sc, faults in cases:
+        family += [(sc, (f,)) for f in fault_family(device, sc, faults[0])] if len(faults) == 1 else [(sc, faults)]
 
     usable = [g for g in device.guard_names
               if GuardSet.of(device, with_guards(device, base_guards, (g,))) != base_set]
@@ -74,12 +78,16 @@ def test_guards(device: Device, base_guards: dict[str, dict], scenario: str, fau
     with ThreadPoolExecutor() as tp:  # the compiler is the slow part
         builds = list(tp.map(lambda s: build_native(device, s), sets))
 
+    specs = [RunSpec(sc, f, s) for sc, f in family for s in CHECK_SEEDS]
+    before = base.run_many(specs)
+    healthy = healthy_specs(device, seeds)
+    results = run_groups([(Runner(device, b), specs + healthy) for b in builds])
+
     rows = []
-    for combo, build in zip(combos, builds):
-        runner = Runner(device, build)
+    for combo, outs in zip(combos, results):
         row = {"guards": list(combo), "title": " + ".join(GUARD_TITLES[g] for g in combo),
                "tightened": [g for g in combo if g in base_guards],
-               **_judge(device, base, runner, scenario, family), "false_alarms": false_alarms(runner, seeds)}
+               **_judge(before, outs[: len(specs)]), "false_alarms": _alarm_rate(outs[len(specs):])}
         rows.append(row)
     good = [r for r in rows if r["works"] and r["false_alarms"]["rate"] <= MAX_FALSE_ALARMS]
     best = good[0] if good else None  # rows are ordered: singles first, simplest first

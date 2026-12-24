@@ -39,6 +39,10 @@ def print_finding(result: dict, n: int, full: bool = True) -> None:
     print(f"    Hazard at t = {f['hazard_s']:.1f} s: {f['hazard']}.")
     r = f["reproduction"]
     print(f"    Reproduces silently with {r['silent']} of {r['seeds']} noise seeds.")
+    rb = f.get("robust")
+    if rb and not rb["same"]:
+        print(f"    Smallest that is silent with at least 90 % of the seeds: {rb['text'][0]}, "
+              f"severity {rb['severity']:.3f} ({rb['reproduction']['silent']} of {rb['reproduction']['seeds']}).")
     if full:
         print("    Why no check fired:")
         for c in e["checks"]:

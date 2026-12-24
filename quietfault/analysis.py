@@ -20,7 +20,7 @@ from .explain import explain
 from .faults import TYPE_TITLES, Fault, Lane, Space, describe, param_levels, severity, types_for, validate
 from .fixes import compare, false_alarms, test_guards, with_guards
 from .runner import SILENT, Runner, RunSpec
-from .search import Hit, SearchResult, pareto, quietfault_search, reproduce
+from .search import Hit, SearchResult, pareto, quietfault_search, reproduce, robust_version
 
 RESULTS_DIR = Path(os.environ.get("QF_RESULTS", ROOT / "results"))
 DEFAULT_BUDGET = 3000
@@ -132,6 +132,9 @@ def analyse(name: str, scenarios: list[str] | None = None, guards: dict[str, dic
         item = _hit_dict(device, h)
         item["explain"] = explain(runner, h.scenario, (h.fault,), seed)
         item["reproduction"] = reproduce(runner, h.scenario, (h.fault,), REPRO_SEEDS)
+        robust = robust_version(runner, res, h, REPRO_SEEDS)
+        item["robust"] = {**_hit_dict(device, robust[0]), "reproduction": robust[1],
+                          "same": robust[0].fault == h.fault} if robust else None
         findings.append(item)
 
     result = {
@@ -150,8 +153,9 @@ def analyse(name: str, scenarios: list[str] | None = None, guards: dict[str, dic
     if fix and findings:
         for n, item in enumerate(findings):
             say("testing safety checks", 0.52 + 0.2 * n / len(findings))
-            item["guards"] = test_guards(device, guards, item["scenario"],
-                                         tuple(Fault.from_dict(x) for x in item["faults"]))
+            cases = [(x["scenario"], tuple(Fault.from_dict(f) for f in x["faults"]))
+                     for x in (item, item["robust"]) if x and not x.get("same")]
+            item["guards"] = test_guards(device, guards, cases)
         best = findings[0]
         rec = best["guards"]["recommended"]
         if rec:

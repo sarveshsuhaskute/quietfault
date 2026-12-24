@@ -1,0 +1,84 @@
+name: irrigation
+title: Plant irrigation
+summary: Opens a valve when the soil is dry. Too much water drowns the plants, too little dries them out.
+
+model:
+  dt_s: 5.0
+  states: [soil, surface]
+  main_state: soil
+  params:
+    flow: 0.025         # % of soil moisture per second with the valve open
+    use: 0.0028         # % per second taken by plants and sun (10 % per hour)
+    rain: 0
+    soil0: 40
+
+sensors:
+  - {name: moisture, title: Soil moisture sensor, kind: adc, channel: 0, unit: "%", lo: 0, hi: 100, noise_sd: 0.4}
+
+actuators:
+  - {name: valve, title: Valve}
+
+firmware:
+  tick_ms: 100
+  sample_ms: 5000
+  samples_per_control: 6
+  states: {0: starting, 1: idle, 2: watering, 9: safe state}
+  builtin_checks:
+    - {name: too wet alarm, sensor: moisture, above: 85, code: 20}
+    - {name: too dry alarm, sensor: moisture, below: 23, code: 21}
+
+hazards:
+  - name: flooding
+    title: Soil is flooded
+    state: soil
+    above: 90
+    hold_s: 300
+    driver: {actuator: valve, active: true}
+  - name: drying_out
+    title: Plants dry out
+    state: soil
+    below: 20
+    hold_s: 600
+    driver: {actuator: valve, active: false}
+
+warnings: [alarm, uart, safe_state]
+grace_s: 300
+
+scenarios:
+  normal:
+    title: Mild day
+    length_s: 21600
+  hot_day:
+    title: Hot and windy day
+    length_s: 21600
+    params: {use: 0.0045, soil0: 44}
+  rain:
+    title: Rain shower
+    length_s: 21600
+    events:
+      - {t: 9000, param: rain, value: 0.012}
+      - {t: 10200, param: rain, value: 0}
+
+faults:
+  max_duration_s: 14400
+  duration_step_s: 120
+  start_step_s: 180
+  max_delay_s: 3600
+
+guards:
+  range: {lo_code: 51, hi_code: 972, steps: 1}
+  rate: {max_step: 3.0}                    # % per 30 s control step
+  stuck: {limit_s: 120}
+  response: {window_s: 600, min_change: 4.0}
+  max_on: {limit_s: 1500}
+
+shipped:
+  range: {}
+  response: {}
+
+guard_tests:
+  range: {scenario: normal, type: disconnected, sensor: moisture, start_s: 3000, duration_s: 600, param: 1}
+  rate: {scenario: normal, type: offset, sensor: moisture, start_s: 4000, duration_s: 3000, param: -0.05}
+  stuck: {scenario: normal, type: stuck_last, sensor: moisture, start_s: 4000, duration_s: 3000}
+  response: {scenario: normal, type: stuck_value, sensor: moisture, start_s: 300, duration_s: 5000, param: 0.32}
+  max_on: {scenario: normal, type: stuck_value, sensor: moisture, start_s: 300, duration_s: 5000, param: 0.32}

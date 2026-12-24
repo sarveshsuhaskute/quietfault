@@ -464,6 +464,25 @@ def exhaustive_search(runner: Runner, space: Space, seed: int = 1, progress: Pro
     return res
 
 
+def robust_version(runner: Runner, res: SearchResult, hit: Hit, seeds: range, share: float = 0.9,
+                   limit: int = 240) -> tuple[Hit, dict] | None:
+    """The smallest silent fault of the same type that stays silent with at
+    least `share` of the noise seeds. The smallest one of a single seed often
+    sits right at the edge, where a little noise changes the outcome."""
+    same = [h for h in res.hits if (h.fault.type, h.fault.sensor) == (hit.fault.type, hit.fault.sensor)][:limit]
+    names = sorted({h.scenario for h in same})
+    base = {n: runner.run_many([RunSpec(n, (), s) for s in seeds]) for n in names}
+    for a in range(0, len(same), 24):
+        part = same[a:a + 24]
+        outs = runner.run_many([RunSpec(h.scenario, (h.fault,), s) for h in part for s in seeds])
+        for n, h in enumerate(part):
+            ok = [o.verdict for b, o in zip(base[h.scenario], outs[n * len(seeds):]) if b.verdict == SAFE]
+            silent = ok.count(SILENT)
+            if ok and silent >= share * len(ok):
+                return h, {"seeds": len(ok), "silent": silent, "loud": ok.count(LOUD), "safe": ok.count(SAFE)}
+    return None
+
+
 def reproduce(runner: Runner, scenario: str, faults: tuple[Fault, ...], seeds: range) -> dict:
     """Re-runs a fault with other sensor noise. A seed counts only when its own
     healthy run is safe."""

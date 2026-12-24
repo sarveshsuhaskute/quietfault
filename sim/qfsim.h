@@ -99,6 +99,7 @@ typedef struct {
     int32_t  watchdog_resets;
     int32_t  switches;        /* actuator 0 changes                            */
     int32_t  trace_rows;
+    uint64_t error_codes;     /* bit n set: E<n> was sent at least once        */
     uint64_t output_hash;     /* every pin change and UART byte with its step  */
 } qf_result;
 
