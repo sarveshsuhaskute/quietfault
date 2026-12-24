@@ -1,0 +1,86 @@
+name: stc1000
+title: STC-1000+ thermostat (open-source firmware)
+summary: Real firmware for a commercial thermostat, by Mats Staffansson. Here it keeps a fermentation chamber at 20 °C.
+
+model:
+  dt_s: 0.96
+  states: [beer, air, cold, heat]
+  main_state: air
+  params:
+    ambient: 26.0
+    cool: 0.012         # °C per second of cooling
+    heat: 0.008         # °C per second of heating
+    ferment: 0.00004    # °C per second from the yeast
+    temp0: 20.0
+
+sensors:
+  - {name: probe, title: Temperature probe, kind: adc, channel: 0, unit: "°C", lo: -20, hi: 60, noise_sd: 0.15}
+
+actuators:
+  - {name: cooling, title: Cooling}
+  - {name: heating, title: Heating}
+
+firmware:
+  tick_ms: 60           # the 60 ms timer of the original
+  sample_ms: 60
+  samples_per_control: 1
+  own_main_loop: true
+  states: {0: starting, 1: idle, 2: cooling, 3: heating, 4: sensor alarm, 9: safe state}
+  builtin_checks:       # the original sounds its alarm when the thermistor code is out of range
+    - {name: sensor error alarm (short circuit), sensor: probe, above: 69, code: 0}
+    - {name: sensor error alarm (broken wire), sensor: probe, below: -29, code: 0}
+
+hazards:
+  - name: too_warm
+    title: Beer gets too warm
+    state: beer
+    above: 25.0
+    hold_s: 600
+    driver: {actuator: cooling, active: false}
+  - name: too_cold
+    title: Beer gets too cold
+    state: beer
+    below: 15.0
+    hold_s: 600
+    driver: {actuator: cooling, active: true}
+
+warnings: [alarm, uart, safe_state]
+grace_s: 300
+
+scenarios:
+  warm_room:
+    title: Warm room
+    length_s: 24000
+  cold_garage:
+    title: Cold garage
+    length_s: 24000
+    params: {ambient: 8, ferment: 0.00001}
+  day_night:
+    title: Warm day, cold night
+    length_s: 24000
+    params: {ambient: 30}
+    events:
+      - {t: 9600, param: ambient, value: 18}
+      - {t: 14400, param: ambient, value: 10}
+
+faults:
+  max_duration_s: 14400
+  duration_step_s: 120
+  start_step_s: 240
+  max_delay_s: 3600
+
+guards:
+  range: {lo_code: 51, hi_code: 972, steps: 1}
+  rate: {max_step: 1.5}                    # °C from one reading to the next
+  stuck: {limit_s: 60}
+  response: {window_s: 900, min_change: -0.8}
+  max_on: {limit_s: 2400}
+
+shipped: {}             # the firmware exactly as published
+
+guard_tests:
+  range: {scenario: warm_room, type: disconnected, sensor: probe, start_s: 3000, duration_s: 600, param: 1}
+  rate: {scenario: warm_room, type: offset, sensor: probe, start_s: 3000, duration_s: 3000, param: 0.1}
+  stuck: {scenario: warm_room, type: stuck_last, sensor: probe, start_s: 3000, duration_s: 3000}
+  response: {scenario: warm_room, type: stuck_value, sensor: probe, start_s: 3000, duration_s: 9000, param: 0.6}
+  max_on: {scenario: warm_room, type: stuck_value, sensor: probe, start_s: 3000, duration_s: 9000, param: 0.6}

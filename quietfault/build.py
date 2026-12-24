@@ -75,6 +75,8 @@ def firmware_defines(device: Device, guards: GuardSet, extra: tuple[str, ...] = 
         f"-DFW_SENSOR_LO={round(main.lo * 100)}",
         f"-DFW_SENSOR_HI={round(main.hi * 100)}",
     ]
+    if fw.get("own_main_loop"):
+        out.append("-DFW_OWN_MAIN_LOOP=1")
     names = {
         "range": {"lo_code": "QF_RANGE_LO_CODE", "hi_code": "QF_RANGE_HI_CODE", "steps": "QF_RANGE_STEPS"},
         "rate": {"max_step": "QF_RATE_MAX_STEP"},
@@ -124,8 +126,10 @@ def _once(out: Path, make) -> Path:
     return out
 
 
-def _headers() -> list[Path]:
-    return sorted((ROOT / "firmware").glob("*.h")) + [ROOT / "sim/qfsim.h"]
+def _headers(device: Device) -> list[Path]:
+    """Every other file that a build of this device can include."""
+    inside = [p for p in sorted(device.dir.rglob("*.[ch]")) if p.name not in ("firmware.c", "model.c")]
+    return sorted((ROOT / "firmware").glob("*.h")) + [ROOT / "sim/qfsim.h"] + inside
 
 
 @lru_cache(maxsize=1)
@@ -160,7 +164,7 @@ def _build_native(name: str, guards: GuardSet, extra: tuple[str, ...], sanitize:
     flags = ["-std=c11", "-O2", "-flto", "-ffp-contract=off", *WARNINGS, *firmware_defines(device, guards, extra)]
     if sanitize:
         flags += ["-fsanitize=undefined", "-fno-sanitize-recover=undefined"]
-    digest = _digest(sources + _headers(), ["native", *flags])
+    digest = _digest(sources + _headers(device), ["native", *flags])
     out = BUILD_DIR / "native" / f"{name}-{digest}.{LIB_EXT}"
     _once(out, lambda tmp: _run([_cc(), *flags, "-fPIC", "-shared", "-o", str(tmp), *map(str, sources), "-lm"]))
     return Build(name, "native", digest, str(out), guards=guards)
@@ -196,7 +200,7 @@ def _build_avr(name: str, guards: GuardSet, extra: tuple[str, ...]) -> Build:
     fw_src = [ROOT / s for s in FW_COMMON] + [device.dir / "firmware.c", ROOT / "firmware/hal_avr.c"]
     fw_flags = ["-mmcu=atmega328p", "-DF_CPU=16000000UL", "-std=c11", "-Os", "-ffunction-sections",
                 "-fdata-sections", "-Wl,--gc-sections", *WARNINGS, *firmware_defines(device, guards, extra)]
-    fw_id = _digest(fw_src + _headers(), fw_flags)
+    fw_id = _digest(fw_src + _headers(device), fw_flags)
     elf = BUILD_DIR / "avr" / f"{name}-{fw_id}.elf"
     _once(elf, lambda tmp: _run([tool("gcc"), *fw_flags, "-o", str(tmp), *map(str, fw_src)]))
     hexfile = elf.with_suffix(".hex")
@@ -207,7 +211,7 @@ def _build_avr(name: str, guards: GuardSet, extra: tuple[str, ...]) -> Build:
     host_flags = ["-std=gnu11", "-O2", "-ffp-contract=off", "-Wall", "-Wextra", "-Wno-unused-parameter",
                   f"-DFW_TICK_MS={device.raw['firmware']['tick_ms']}"]
     sv = TOOLCHAIN / "simavr"
-    host_id = _digest(host_src + _headers(), ["avr-host", *host_flags])
+    host_id = _digest(host_src + _headers(device), ["avr-host", *host_flags])
     lib = BUILD_DIR / "avr" / f"{name}-host-{host_id}.{LIB_EXT}"
     _once(lib, lambda tmp: _run([_cc(), *host_flags, f"-I{sv}/include", "-fPIC", "-shared", "-o", str(tmp),
                                  *map(str, host_src), str(sv / "lib/libsimavr.a"), "-lm"]))

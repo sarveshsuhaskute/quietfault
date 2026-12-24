@@ -122,22 +122,28 @@ uint8_t hal_irq_save(void)
 
 void hal_irq_restore(uint8_t state) { SREG = state; }
 
+void hal_idle(void)
+{
+    fw_loop();
+    /* Sleep until the next interrupt. The check and the sleep must be one
+     * atomic step, or an interrupt in between would be slept through. */
+    cli();
+    if (!fw_work_pending()) {
+        sleep_enable();
+        sei(); /* takes effect after the next instruction */
+        sleep_cpu();
+        sleep_disable();
+    }
+    sei();
+}
+
 int main(void)
 {
     hal_init();
     fw_init();
     sei();
-    for (;;) {
-        fw_loop();
-        /* Sleep until the next interrupt. The check and the sleep must be one
-         * atomic step, or an interrupt in between would be slept through. */
-        cli();
-        if (!fw_work_pending()) {
-            sleep_enable();
-            sei(); /* takes effect after the next instruction */
-            sleep_cpu();
-            sleep_disable();
-        }
-        sei();
-    }
+#ifdef FW_OWN_MAIN_LOOP
+    app_main();
+#endif
+    for (;;) { hal_idle(); }
 }

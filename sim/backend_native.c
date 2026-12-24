@@ -3,6 +3,7 @@
  * its interrupts are called directly, in the order the hardware would raise
  * them: timer tick, ADC complete, then the main loop.
  */
+#include <setjmp.h>
 #include <string.h>
 
 #include "../firmware/hal.h"
@@ -51,24 +52,45 @@ static void one_tick(void)
     }
 }
 
+static int32_t ticks_per_step;
+static int32_t ticks_done; /* in the current simulation step */
+
+/* One timer tick, preceded by a simulation step when one is due. */
+static bool advance(void)
+{
+    if (ticks_done >= ticks_per_step) {
+        if (!world_step(qf_w)) { return false; }
+        ticks_done = 0;
+    }
+    ticks_done++;
+    one_tick();
+    return true;
+}
+
+#ifdef FW_OWN_MAIN_LOOP
+static jmp_buf finished;
+
+/* the firmware's endless loop calls this; leave the loop when time is up */
+void hal_idle(void)
+{
+    if (!advance()) { longjmp(finished, 1); }
+}
+#endif
+
 int32_t qf_run(const qf_config *cfg, qf_result *res, float *trace, int32_t max_rows)
 {
-    qf_world *w = world_open(cfg, res, trace, max_rows);
-    if (w == NULL) { return -1; }
+    if (world_open(cfg, res, trace, max_rows) == NULL) { return -1; }
 
-    const int32_t ticks_per_step = (int32_t)(cfg->dt_s * 1000.0 / (double)FW_TICK_MS + 0.5);
-    bool first = true;
-
-    while (world_step(w)) {
-        int32_t k = 0;
-        if (first) { /* power-on: the first tick comes one period later */
-            first = false;
-            hal_init();
-            fw_init();
-            k = 1;
-        }
-        for (; k < ticks_per_step; k++) { one_tick(); }
-    }
-    world_close(w);
+    ticks_per_step = (int32_t)(cfg->dt_s * 1000.0 / (double)FW_TICK_MS + 0.5);
+    (void)world_step(qf_w);
+    hal_init();
+    fw_init();
+    ticks_done = 1; /* after power-on the first tick comes one period later */
+#ifdef FW_OWN_MAIN_LOOP
+    if (setjmp(finished) == 0) { app_main(); }
+#else
+    while (advance()) { }
+#endif
+    world_close(qf_w);
     return 0;
 }

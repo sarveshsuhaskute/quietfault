@@ -31,6 +31,10 @@ void     watchdog_kick(void);
 uint8_t hal_irq_save(void);
 void    hal_irq_restore(uint8_t state);
 
+/* One turn of the main loop: handle pending work, then sleep until the next
+ * interrupt. Only for firmware that brings its own endless loop. */
+void hal_idle(void);
+
 /* Called by the HAL from interrupt context. Implemented in kernel.c. */
 void fw_tick_isr(void);
 void fw_adc_isr(void);

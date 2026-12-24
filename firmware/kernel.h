@@ -69,6 +69,11 @@ bool app_sensors_disagree(const fw_input_t *in);
 /* true when the actuator-response check does not apply right now */
 bool app_response_excused(const fw_input_t *in);
 
+#ifdef FW_OWN_MAIN_LOOP
+/* firmware with its own endless main loop; it must call hal_idle() in it */
+void app_main(void);
+#endif
+
 /* ---- entry points used by main() and by the native backend ---- */
 void fw_init(void);
 void fw_loop(void);

@@ -127,7 +127,7 @@ class Device:
     @property
     def control_s(self) -> float:
         fw = self.raw["firmware"]
-        return fw["sample_ms"] * fw["samples_per_control"] / 1000.0
+        return max(fw["sample_ms"] * fw["samples_per_control"] / 1000.0, self.dt)
 
     @property
     def warn_mask(self) -> int:
@@ -198,8 +198,10 @@ def _parse(name: str, folder: Path) -> Device:
         if g not in GUARDS:
             raise DeviceError(f"{name}: unknown guard '{g}'")
     sample, dt_ms = raw["firmware"]["sample_ms"], model["dt_s"] * 1000
-    if abs(sample - dt_ms) > 1e-6:
-        raise DeviceError(f"{name}: sample_ms must equal the physics step ({dt_ms} ms)")
+    if abs(dt_ms / sample - round(dt_ms / sample)) > 1e-9 or round(dt_ms / sample) < 1:
+        raise DeviceError(f"{name}: the physics step ({dt_ms} ms) must be a whole number of samples")
+    if dt_ms != sample and raw["firmware"]["samples_per_control"] != 1:
+        raise DeviceError(f"{name}: with several samples per physics step, use samples_per_control 1")
     return dev
 
 
