@@ -211,6 +211,12 @@ void fw_loop(void)
         in.now_ms = millis();
         in.code = (uint16_t)(sum / (uint32_t)FW_SAMPLES_PER_CONTROL);
         in.value = code_to_value(sum);
+#ifdef QF_TEST_INT16_BUG
+        /* Deliberate bug for the tests only: fits a 32-bit int on the host but
+         * overflows the 16-bit int of the AVR. Shows that comparing the two
+         * backends really finds such faults. */
+        in.value += (((int)(in.code * 50U)) == ((int32_t)in.code * 50L)) ? 0L : 4000L;
+#endif
         in.din = debounce(gpio_read(PIN_DIN0));
 
         if (overrun) { fw_trip(ERR_OVERRUN); }

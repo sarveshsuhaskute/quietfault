@@ -73,9 +73,13 @@ if [ ! -f "$PREFIX/avr/include/avr/io.h" ]; then
   fetch $AVRLIBC.tar.bz2 006a6306cbbc938c3bdb583ac54f93fe7d7c8cf97f9cde91f91c6fb0273ab465 \
     https://github.com/avrdudes/avr-libc/releases/download/avr-libc-2_2_1-release/$AVRLIBC.tar.bz2
   rm -rf "$WORK/$AVRLIBC"; tar xjf "$WORK/$AVRLIBC.tar.bz2" -C "$WORK"; cd "$WORK/$AVRLIBC"
-  env -u CC -u CFLAGS ./configure --prefix="$PREFIX" --host=avr > configure.log 2>&1
-  make -j"$JOBS" > make.log 2>&1 || { tail -30 make.log; exit 1; }
-  make install > install.log 2>&1
+  # Only the parts for the ATmega328P (architecture avr5) are built. Dependency
+  # tracking is switched off: for 350 device folders it alone takes very long.
+  env -u CC -u CFLAGS ./configure --prefix="$PREFIX" --host=avr --disable-dependency-tracking > configure.log 2>&1
+  for part in include common/include avr/lib/avr5 avr/devices/atmega328p; do
+    [ -f "$part/Makefile" ] || continue
+    make -j"$JOBS" -C "$part" install >> make.log 2>&1 || { tail -30 make.log; exit 1; }
+  done
 fi
 
 if [ ! -f "$PREFIX/simavr/lib/libsimavr.a" ]; then
