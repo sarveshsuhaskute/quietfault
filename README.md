@@ -9,7 +9,7 @@ offline after setup.
 > **Educational simulation only.** QuietFault is not a certified medical or safety tool. The baby incubator is a simple
 > model, not a medical device.
 
-![Replay of a silent failure](docs/img/replay.png)
+![Replay of a silent failure](docs/img/replay.jpg)
 
 ## Setup (macOS on Apple Silicon)
 
@@ -63,6 +63,10 @@ Command line (activate the environment first with `source .venv/bin/activate`):
 | `quietfault confirm tank-1a2b3c` | replays the final faults on AVR machine code in simavr |
 | `quietfault evaluate` | runs the whole evaluation again (`make evaluate`) |
 | `quietfault demo` | the full story in the terminal |
+
+| Start a search | Before and after a fix | Confirmation on AVR code |
+|---|---|---|
+| ![Home page](docs/img/home.jpg) | ![Fix page](docs/img/fix.jpg) | ![Report page](docs/img/confirm.jpg) |
 
 ## Words used here
 

@@ -347,7 +347,8 @@ def results_md(data: dict) -> str:
     fx = _md(["Variant", "Smallest silent fault", "Severity", "Check added", "Smallest after the fix", "Severity"],
              [[r["id"], r["findings"][0]["text"] if r["findings"] else "none found",
                _f(r["findings"][0]["severity"]) if r["findings"] else "",
-               " + ".join(r["after_fix"]["added"]) if "after_fix" in r else "no tested check works",
+               " + ".join(r["after_fix"]["added"]) if "after_fix" in r
+               else ("no tested check works" if r["findings"] else "nothing to fix"),
                (r["after_fix"]["text"] or "none found") if "after_fix" in r else "",
                _f(r["after_fix"]["best_after"]) if "after_fix" in r else ""] for r in rows])
     diff = [i | {"id": r["id"]} for r in rows if r["confirm"]["done"] for i in r["confirm"]["items"] if not i["agree"]]

@@ -60,8 +60,10 @@ if [ ! -x "$PREFIX/bin/avr-gcc" ]; then
     https://ftpmirror.gnu.org/gcc/$GCC/$GCC.tar.xz https://ftp.gnu.org/gnu/gcc/$GCC/$GCC.tar.xz
   rm -rf "$WORK/$GCC" "$WORK/b-gcc"; tar xJf "$WORK/$GCC.tar.xz" -C "$WORK"
   mkdir "$WORK/b-gcc"; cd "$WORK/b-gcc"
+  # 32-bit double only: otherwise the run-time library is built three times
   "../$GCC/configure" --target=avr --prefix="$PREFIX" --enable-languages=c --disable-nls \
     --disable-libssp --disable-shared --disable-threads --disable-libgomp --with-dwarf2 --with-avrlibc \
+    --with-double=32 --with-long-double=32 --disable-gcov \
     --with-system-zlib --without-zstd --with-gmp="$BREW" --with-mpfr="$BREW" --with-mpc="$BREW" --with-isl="$BREW" \
     > configure.log 2>&1
   make -j"$JOBS" MAKEINFO=true > make.log 2>&1 || { grep -m5 -E "error:|Error " make.log; tail -20 make.log; exit 1; }
