@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "quietfault"
+version = "1.0.0"
+description = "Finds the smallest silent sensor fault in small embedded devices and tests a fix for it"
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.26", "pyyaml>=6", "fastapi>=0.110", "uvicorn>=0.29", "matplotlib>=3.8"]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "httpx>=0.27"]
+
+[project.scripts]
+quietfault = "quietfault.cli:main"
+
+[tool.setuptools]
+packages = ["quietfault"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

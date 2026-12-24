@@ -1,0 +1,92 @@
+name: tank
+title: Water tank pump
+summary: Fills a roof tank from a sump. Keeps the level between 40 % and 80 %.
+
+model:
+  dt_s: 0.1
+  states: [level, sump, flow, float_closed]   # order as in model.c
+  main_state: level                           # the one drawn in the replay
+  # order as in model.c; values are defaults, scenarios may change them
+  params:
+    pump_rate: 1.0      # % of tank per second
+    demand: 0.25        # % per second taken by the house
+    refill: 0.25        # % per second flowing into the sump
+    level0: 55
+    sump0: 100
+    sump_max: 100
+
+sensors:
+  - {name: level, title: Level sensor, kind: adc, channel: 0, unit: "%", lo: 0, hi: 100, noise_sd: 0.3}
+  - {name: float, title: Float switch, kind: digital, channel: 2, unit: "", closed: tank full, open: not full}
+
+actuators:
+  - {name: pump, title: Pump}
+
+firmware:
+  tick_ms: 10
+  sample_ms: 100
+  samples_per_control: 5
+  states: {0: starting, 1: idle, 2: filling, 9: safe state}
+  builtin_checks:       # always present in the control code, shown in explanations
+    - {name: high level alarm, sensor: level, above: 95, code: 20}
+    - {name: low level alarm, sensor: level, below: 5, code: 21}
+
+hazards:                # judged on the TRUE state, never on the reading
+  - name: overflow
+    title: Tank overflows
+    state: level
+    above: 100
+    hold_s: 2
+    driver: {actuator: pump, active: true}
+  - name: dry_run
+    title: Pump runs dry
+    state: sump
+    below: 0.5
+    hold_s: 5
+    while_on: pump
+    driver: {actuator: pump, active: true}
+
+warnings: [alarm, uart, safe_state]
+grace_s: 10
+
+scenarios:
+  normal:
+    title: Normal day
+    length_s: 400
+  heavy_use:
+    title: Heavy water use
+    length_s: 400
+    params: {level0: 48, demand: 0.45, refill: 0.5}
+    events:
+      - {t: 150, param: demand, value: 0.6}
+      - {t: 260, param: demand, value: 0.3}
+  low_supply:
+    title: Little water in the sump
+    length_s: 400
+    params: {level0: 50, sump0: 62, refill: 0.2}
+
+faults:
+  max_duration_s: 240
+  duration_step_s: 2
+  start_step_s: 4
+  max_delay_s: 60
+
+guards:                 # limits used when a guard is switched on
+  range: {lo_code: 51, hi_code: 972, steps: 1}
+  rate: {max_step: 3.0}                    # % per 0.5 s control step
+  stuck: {limit_s: 8}
+  response: {window_s: 15, min_change: 1.5}
+  max_on: {limit_s: 130}
+  cross: {hold_s: 2, defines: {QF_CROSS_FULL: 8500, QF_CROSS_NOT_FULL: 9700}}
+
+shipped:                # protection in the firmware as delivered
+  range: {}
+  max_on: {limit_s: 200}
+
+guard_tests:            # one fault per guard that must raise exactly its code
+  range: {scenario: normal, type: disconnected, sensor: level, start_s: 100, duration_s: 60, param: 1}
+  rate: {scenario: normal, type: offset, sensor: level, start_s: 100, duration_s: 60, param: -0.2}
+  stuck: {scenario: normal, type: stuck_last, sensor: level, start_s: 100, duration_s: 60}
+  response: {scenario: normal, type: stuck_last, sensor: level, start_s: 64, duration_s: 60}
+  max_on: {scenario: normal, type: stuck_last, sensor: level, start_s: 64, duration_s: 200}
+  cross: {scenario: normal, type: offset, sensor: level, start_s: 90, duration_s: 100, param: -0.3}
