@@ -9,7 +9,8 @@ The search works on a fixed grid (faults.Space) and has three stages:
             down in duration and magnitude, move the start time, and keep a
             move only if the fault is still silent. Steps halve until even the
             direct neighbours are no smaller. Leftover runs re-check the
-            surroundings of the best points, jumping over loud or safe gaps.
+            surroundings of the best points, also at far away start times, and
+            jump over loud or safe gaps.
 
 A bigger fault is never assumed to be worse: every point that is reported was
 run, and nothing is inferred between points.
@@ -193,9 +194,10 @@ def _sweep_points(lane_no: int, lane: Lane, want: int, rng: np.random.Generator)
     n_k = min(c, max(2, int(round((want / len(durations)) ** 0.5))))
     ks = _spread(c, n_k)
     n_i = max(1, int(round(want / (len(durations) * len(ks)))))
-    out = []
-    for x, j in enumerate(durations):
-        for y, k in enumerate(ks):
+    # a fault that is there from power-on makes no jump, so it is a case of its own
+    out = [Point(lane_no, 0, j, k) for j in durations[-2:] for k in ks]
+    for j in durations:
+        for k in ks:
             shift = float(rng.random())
             for z in range(n_i):
                 out.append(Point(lane_no, min(a - 1, int((z + shift) / n_i * a)), j, k))
@@ -295,8 +297,10 @@ def _around(ev: Evaluator, p: Point, n: int, rng: np.random.Generator) -> list[P
 
 
 def quietfault_search(runner: Runner, space: Space, budget: int, seed: int = 1,
-                      progress: Progress | None = None) -> SearchResult:
-    rng = np.random.default_rng(seed)
+                      progress: Progress | None = None, search_seed: int | None = None) -> SearchResult:
+    """`seed` fixes the sensor noise and, unless `search_seed` is given, also
+    the random choices of the search."""
+    rng = np.random.default_rng(seed if search_seed is None else search_seed)
     space, bugs = split_baselines(runner, space, seed)
     ev = Evaluator(runner, space, min(budget, space.size), seed, progress)
     if not space.lanes:
@@ -309,7 +313,7 @@ def quietfault_search(runner: Runner, space: Space, budget: int, seed: int = 1,
         ev.run(all_points(space))
     else:
         ev.stage = "coarse sweep"
-        share = 0.40 * ev.budget / len(space.lanes)
+        share = 0.30 * ev.budget / len(space.lanes)
         batch = []
         for n, lane in enumerate(space.lanes):
             want = min(lane.size, max(3, int(share)))
@@ -425,7 +429,10 @@ def grid_search(runner: Runner, space: Space, budget: int, seed: int = 1) -> Sea
             pts = _even(n, lane, want)
             batch += pts
             room -= len(pts)
-        ev.run(batch)
+        # the points are fixed; a shuffled order makes "runs until found" fair
+        np.random.default_rng(seed).shuffle(batch)
+        ev.run([Point(*map(int, (p.lane, p.i, p.j, p.k))) if isinstance(p, Point) else Point(*map(int, p))
+                for p in batch])
     res = ev.result("grid")
     res.bugs = bugs
     return res

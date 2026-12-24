@@ -1,0 +1,27 @@
+# Answer key for variants.yaml. Written together with the variants, before any
+# evaluation run. Only quietfault/score.py reads it, after all results exist.
+# check: the one safety check that was removed or weakened; none = left complete.
+tank-a: {change: removed, check: rate}
+tank-b: {change: removed, check: stuck}
+tank-c: {change: none, check: none}
+tank-d: {change: removed, check: cross}
+tank-e: {change: weakened, check: rate}
+tank-f: {change: weakened, check: stuck}
+incubator-a: {change: removed, check: stuck}
+incubator-b: {change: weakened, check: max_on}
+incubator-c: {change: removed, check: rate}
+incubator-d: {change: none, check: none}
+incubator-e: {change: weakened, check: stuck}
+incubator-f: {change: weakened, check: rate}
+fridge-a: {change: removed, check: stuck}
+fridge-b: {change: none, check: none}
+fridge-c: {change: removed, check: rate}
+fridge-d: {change: removed, check: max_on}
+fridge-e: {change: weakened, check: stuck}
+fridge-f: {change: weakened, check: rate}
+irrigation-a: {change: removed, check: stuck}
+irrigation-b: {change: removed, check: rate}
+irrigation-c: {change: removed, check: max_on}
+irrigation-d: {change: none, check: none}
+irrigation-e: {change: weakened, check: rate}
+irrigation-f: {change: weakened, check: stuck}
