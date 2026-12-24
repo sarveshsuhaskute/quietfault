@@ -7,13 +7,15 @@
 ## Abstract
 
 Small devices trust their sensors. When a sensor lies a little, the device can become dangerous while no alarm goes on.
-QuietFault searches for the smallest such fault. It runs real embedded C firmware for four simulated devices, injects nine types
-of sensor faults, and shrinks every silent failure it finds. It explains each failure from recorded data, tests six common
-safety checks as a fix, and searches again with the fix in place. The final faults are replayed on ATmega328P machine code in
-the simavr simulator. On 24 firmware variants and with the same number of runs, QuietFault never found a larger smallest fault
-than random search or a plain grid. Both backends agreed on every run. The tool named the removed safety check in 13 of 20
-variants and answered "none" in the other seven. About half of the silent failures could not be caught by any tested software
-check. This shows that a single sensor has limits that software alone cannot remove.
+QuietFault searches for the smallest such fault. It runs real embedded C firmware for five simulated devices, one of them the
+published open-source firmware of a commercial thermostat. It injects nine types of sensor faults, shrinks every silent failure,
+explains it from recorded data, tests six common safety checks as a fix, and searches again. The final faults are replayed on
+ATmega328P machine code in the simavr simulator. On 16 unseen firmware variants, QuietFault found smaller faults than random
+search and a plain grid in every variant that has a silent failure. Compared with a tuned genetic algorithm and simulated
+annealing it came close to the best known result more often, but its wins against them are not statistically significant. Both
+backends agreed on every run. The published thermostat firmware has silent failures for frozen and shifted sensors. In the
+unseen variants, more than half of the silent failures could not be caught by any tested software check, which shows the limits
+of a single sensor.
 
 ## 1. Problem
 
@@ -120,12 +122,15 @@ which no other one is both weaker and shorter.
 ### 5.4 Search
 
 1. **Baseline.** Run every scenario without a fault.
-2. **Sweep.** Spread 30 % of the runs over all scenarios, sensors and fault types. Faults that exist from power-on are
+2. **Sweep.** Spread 20 % of the runs over all scenarios, sensors and fault types. Faults that exist from power-on are
    included as a case of their own, because they cause no jump that a rate check could see.
 3. **Boundaries.** Run points between loud and safe results. Thin silent regions lie there.
 4. **Shrink.** From the best point of each separate silent region, try shorter, weaker and shifted faults. Accept a change only
    if the failure stays silent and the severity gets smaller. Halve the step until even direct neighbours are not better.
-5. **Re-check.** Use the remaining runs around the best points and at distant start times.
+5. **Look elsewhere.** After every round, run some random points of the whole grid, but only such that could still beat the best
+   fault. For every point a lowest possible severity is known before the run, because the duration is known. New silent regions
+   join the next round.
+6. **Re-check.** Use the remaining runs in the same mix.
 
 The search never assumes that a bigger fault is worse. Every reported point was really simulated. The final faults run again
 with 20 noise seeds. The smallest fault often sits right at an edge, so the tool also names the smallest one that is silent with
@@ -153,58 +158,88 @@ longer, and with five noise seeds. It works only if no tested run stays silent. 
 only notice the moment when the sensor recovers. The simplest check that works, with at most 1 % false alarms, is recommended.
 Then the whole search runs again with the check switched on. If nothing works, the tool says so.
 
-### 5.7 Evaluation
+### 5.7 Outside firmware
 
-There are 24 firmware variants, six per device. In 20 of them one check was removed or weakened. Four are complete. The answers
-are in a separate file that only the scoring step opens, after all results exist. Twelve variants were used during development.
-The other twelve were run only for the final evaluation.
+Four devices run firmware that was written for this project. To avoid testing only our own code, the fifth device runs the
+STC-1000+ firmware by Mats Staffansson [9], an open-source program for a commercial thermostat with a PIC16F1828. The original
+control logic, filter, temperature table, sensor alarm and main loop are used unchanged; a test compares the file with the
+published one. Only one line of compiler-specific syntax differs. A small layer provides the PIC registers as variables and
+connects them to our HAL. The button menu is left out, and our linear probe replaces the thermistor: the layer computes the code
+that the original thermistor would give at the same temperature.
 
-- **Baselines.** Random search and a plain grid, on the same grid and with the same number of runs.
+### 5.8 Evaluation
+
+There are 40 scored firmware variants. In most of them one check was removed or weakened, the others are complete. The answers are
+in a separate file that only the scoring step opens, after all results exist.
+
+- **Development half, 24 variants.** Used to build and tune the search and its rivals. Twelve of them were the test half of
+  version 1.0. Their results had been seen, so they moved to the development half.
+- **Test half, 16 variants.** Written before the code was frozen, and searched only once. They have different physics, such as
+  another pump speed, room temperature or soil. Four of them use the outside firmware. Before the evaluation we only checked that
+  their healthy runs are safe, and changed the physics of one variant for that reason.
+- **Rivals.** A genetic algorithm, simulated annealing, random search and a plain grid, all on the same grid and with the same
+  number of runs. The first two were tuned on the development half as well. Methods with random choices run with three seeds, and
+  the median counts. A sign test shows how likely such a result would be by chance.
 - **True minimum.** On a small grid every fault is simulated. Then all methods search it with 20 % of the runs.
 - **Named check.** The diagnosis is the first recommended check, starting with the smallest failure. For a complete variant the
   correct answer is "none".
 - **Backends.** All healthy runs and all final faults run on both backends.
+- **Case study.** The STC-1000+ firmware exactly as published is analysed separately and not scored.
 
 ## 6. Results
 
 <!-- results:start (written by `quietfault evaluate`, do not edit) -->
 
-Run on 2026-12-24 05:30 UTC with 3000 runs per method and variant.
+Run on 2026-12-24 06:29 UTC with 3000 runs per method and variant.
 
 | Measure | dev | test | all |
 |---|---|---|---|
-| Variants | 12 | 12 | 24 |
-| QuietFault: variants with a silent failure found | 10 | 11 | 21 |
-| Random search: variants with a silent failure found | 10 | 11 | 21 |
-| Plain grid: variants with a silent failure found | 10 | 11 | 21 |
-| QuietFault: different silent failures found (mean) | 9.42 | 10.67 | 10.04 |
-| Random search: different silent failures found (mean) | 9.08 | 9.43 | 9.26 |
-| Plain grid: different silent failures found (mean) | 6.33 | 6.42 | 6.38 |
-| QuietFault: best severity relative to smallest known (median) | 1.00 | 1.00 | 1.00 |
-| Random search: best severity relative to smallest known (median) | 1.46 | 1.43 | 1.43 |
-| Plain grid: best severity relative to smallest known (median) | 1.31 | 1.30 | 1.30 |
-| QuietFault: variants that got within 10 % of the smallest known | 10 of 10 | 11 of 11 | 21 of 21 |
-| Random search: variants that got within 10 % of the smallest known | 0 of 10 | 1 of 11 | 1 of 21 |
-| Plain grid: variants that got within 10 % of the smallest known | 0 of 10 | 0 of 11 | 0 of 21 |
-| QuietFault: runs needed to get within 10 % (median) | 1654 | 1637 | 1640 |
-| QuietFault against random search | 10 smaller, 2 equal, 0 larger | 11 smaller, 1 equal, 0 larger | 21 smaller, 3 equal, 0 larger |
-| QuietFault against plain grid | 10 smaller, 2 equal, 0 larger | 11 smaller, 1 equal, 0 larger | 21 smaller, 3 equal, 0 larger |
-| Small grid, QuietFault: true minimum found | 8 of 10 | 10 of 11 | 18 of 21 |
-| Small grid, Random search: true minimum found | 0 of 10 | 0 of 11 | 0 of 21 |
-| Small grid, Plain grid: true minimum found | 2 of 10 | 1 of 11 | 3 of 21 |
-| Small grid, QuietFault: median and worst gap | 0.0 %, 52.5 % | 0.0 %, 2.6 % | 0.0 %, 52.5 % |
-| Small grid, Random search: median and worst gap | 4.7 %, 24.3 % | 4.0 %, 24.3 % | 4.0 %, 24.3 % |
-| Small grid, Plain grid: median and worst gap | 11.4 %, 24.3 % | 15.4 %, 24.3 % | 15.4 %, 24.3 % |
-| Missing check named correctly, all variants | 8 of 12 | 9 of 12 | 17 of 24 |
-| ... variants with a removed or weakened check | 6 of 10 | 7 of 10 | 13 of 20 |
-| ... complete variants (correct answer: none) | 2 of 2 | 2 of 2 | 4 of 4 |
-| Silent failures for which a tested check works | 14 of 30 | 17 of 33 | 31 of 63 |
-| After the fix, smallest silent fault got larger or vanished | 5 of 6 | 6 of 7 | 11 of 13 |
-| False alarms, variants as they are | 0 of 3600 | 0 of 3600 | 0 of 7200 |
-| False alarms, with the recommended check | 0 of 1800 | 0 of 2100 | 0 of 3900 |
-| Silent again under other noise seeds | 390 of 600 | 470 of 660 | 860 of 1260 |
-| Native and AVR backend agree | 66 of 66 | 69 of 69 | 135 of 135 |
-| ... with identical outputs in every step | 66 of 66 | 69 of 69 | 135 of 135 |
+| Variants | 24 | 16 | 40 |
+| QuietFault: variants with a silent failure found | 21 | 15 | 36 |
+| Genetic algorithm: variants with a silent failure found | 21 | 15 | 36 |
+| Simulated annealing: variants with a silent failure found | 21 | 15 | 36 |
+| Random search: variants with a silent failure found | 21 | 15 | 36 |
+| Plain grid: variants with a silent failure found | 21 | 15 | 36 |
+| QuietFault: different silent failures found (mean) | 7.22 | 8.42 | 7.7 |
+| Genetic algorithm: different silent failures found (mean) | 6.54 | 5.73 | 6.22 |
+| Simulated annealing: different silent failures found (mean) | 4.61 | 4.58 | 4.6 |
+| Random search: different silent failures found (mean) | 9.22 | 7.83 | 8.67 |
+| Plain grid: different silent failures found (mean) | 6.38 | 5.81 | 6.15 |
+| QuietFault: best severity relative to smallest known (median) | 1.02 | 1.00 | 1.02 |
+| Genetic algorithm: best severity relative to smallest known (median) | 1.01 | 1.06 | 1.04 |
+| Simulated annealing: best severity relative to smallest known (median) | 1.02 | 1.02 | 1.02 |
+| Random search: best severity relative to smallest known (median) | 1.39 | 1.43 | 1.41 |
+| Plain grid: best severity relative to smallest known (median) | 1.34 | 1.38 | 1.36 |
+| QuietFault: variants that got within 10 % of the smallest known | 17 of 21 | 14 of 15 | 31 of 36 |
+| Genetic algorithm: variants that got within 10 % of the smallest known | 13 of 21 | 8 of 15 | 21 of 36 |
+| Simulated annealing: variants that got within 10 % of the smallest known | 13 of 21 | 10 of 15 | 23 of 36 |
+| Random search: variants that got within 10 % of the smallest known | 1 of 21 | 1 of 15 | 2 of 36 |
+| Plain grid: variants that got within 10 % of the smallest known | 0 of 21 | 0 of 15 | 0 of 36 |
+| QuietFault: runs needed to get within 10 % (median) | 1239 | 1106 | 1227 |
+| QuietFault against genetic algorithm | 8 smaller, 11 equal, 5 larger, p = 0.581 | 8 smaller, 4 equal, 4 larger, p = 0.388 | 16 smaller, 15 equal, 9 larger, p = 0.230 |
+| QuietFault against simulated annealing | 13 smaller, 6 equal, 5 larger, p = 0.096 | 7 smaller, 2 equal, 7 larger, p = 1.000 | 20 smaller, 8 equal, 12 larger, p = 0.215 |
+| QuietFault against random search | 21 smaller, 3 equal, 0 larger, p < 0.001 | 15 smaller, 1 equal, 0 larger, p < 0.001 | 36 smaller, 4 equal, 0 larger, p < 0.001 |
+| QuietFault against plain grid | 21 smaller, 3 equal, 0 larger, p < 0.001 | 15 smaller, 1 equal, 0 larger, p < 0.001 | 36 smaller, 4 equal, 0 larger, p < 0.001 |
+| Small grid, QuietFault: true minimum found | 18 of 21 | 12 of 15 | 30 of 36 |
+| Small grid, Genetic algorithm: true minimum found | 19 of 21 | 13 of 15 | 32 of 36 |
+| Small grid, Simulated annealing: true minimum found | 13 of 21 | 7 of 15 | 20 of 36 |
+| Small grid, Random search: true minimum found | 0 of 21 | 2 of 15 | 2 of 36 |
+| Small grid, Plain grid: true minimum found | 2 of 21 | 1 of 15 | 3 of 36 |
+| Small grid, QuietFault: median and worst gap | 0.0 %, 15.2 % | 0.0 %, 2.6 % | 0.0 %, 15.2 % |
+| Small grid, Genetic algorithm: median and worst gap | 0.0 %, 15.2 % | 0.0 %, 10.4 % | 0.0 %, 15.2 % |
+| Small grid, Simulated annealing: median and worst gap | 0.0 %, 15.2 % | 0.3 %, 10.4 % | 0.0 %, 15.2 % |
+| Small grid, Random search: median and worst gap | 2.4 %, 24.2 % | 6.8 %, 28.5 % | 5.2 %, 28.5 % |
+| Small grid, Plain grid: median and worst gap | 15.4 %, 24.3 % | 16.9 %, 40.6 % | 15.4 %, 40.6 % |
+| Missing check named correctly, all variants | 19 of 24 | 11 of 16 | 30 of 40 |
+| ... variants with a removed or weakened check | 15 of 20 | 8 of 13 | 23 of 33 |
+| ... complete variants (correct answer: none) | 4 of 4 | 3 of 3 | 7 of 7 |
+| Silent failures for which a tested check works | 31 of 52 | 16 of 37 | 47 of 89 |
+| After the fix, smallest silent fault got larger or vanished | 12 of 15 | 6 of 9 | 18 of 24 |
+| False alarms, variants as they are | 0 of 7200 | 0 of 4800 | 0 of 12000 |
+| False alarms, with the recommended check | 0 of 4500 | 0 of 2700 | 0 of 7200 |
+| Silent again under other noise seeds | 444 of 1040 | 476 of 740 | 920 of 1780 |
+| Native and AVR backend agree | 124 of 124 | 85 of 85 | 209 of 209 |
+| ... with identical outputs in every step | 124 of 124 | 85 of 85 | 209 of 209 |
 
 <!-- results:end -->
 
@@ -218,40 +253,49 @@ All tables are in [evaluation/results/RESULTS.md](../evaluation/results/RESULTS.
 
 ### Discussion
 
-**Search.** With the same number of runs, QuietFault found the smallest silent fault of the three methods in all 21 variants that
-have one, in the development half and in the test half. Random search and the plain grid found *a* silent failure in the same
-variants, so finding any silent failure is not hard here. Finding a small one is. The measure "relative to the smallest known"
-uses the best result of the three methods, not the true minimum, because the fine grid has millions of points. The advantage
-needs enough runs: the progress chart shows that below about 900 runs random search is ahead, because QuietFault is still
-sweeping. With a very small budget random search is the better choice.
+All numbers in this section are for the test half, unless stated otherwise.
 
-**Small grids.** Here the true minimum is known. QuietFault found it in 18 of 21 cases with a fifth of the runs. In three fridge
-variants it did not. In the worst one its result was more than 50 % above the minimum, while the plain grid hit the minimum
-exactly. The fridge has narrow silent regions, because the rate check or the range of the alarms makes most large faults loud.
-A search that follows good points can stay in the wrong region. The two large misses are development variants, so this weakness
-was already visible there. We did not tune the search after the final evaluation, because that would spoil the test half.
+**Against simple methods.** QuietFault found a smaller fault than random search and the plain grid in all 15 variants that have a
+silent failure. This is very unlikely to be chance.
 
-**Named check.** In 13 of 20 variants the first recommendation was exactly the check that had been removed or weakened. In the
-other seven the tool never named a wrong check. It answered "none", for two reasons. In two tank variants the remaining checks
-already covered the missing one, so there was no silent failure to diagnose. In the other five the smallest silent failures were
-slow drifts, late readings or wrong scales from power-on, and no single check or pair stopped them reliably. Our answer key
-counts all of these as wrong.
+**Against strong methods.** The genetic algorithm and simulated annealing are real rivals. QuietFault was better than the genetic
+algorithm in 8 variants and worse in 4, and it was level with simulated annealing, 7 to 7. The sign test finds no significant
+difference. The advantage of QuietFault is reliability: it came within 10 % of the smallest known fault in 14 of 15 variants, the
+genetic algorithm in 8 and simulated annealing in 10. The three runs with different seeds also differ less. With fewer than about
+1000 runs the two rivals are ahead, because QuietFault is still sweeping. So the special search is useful, but a standard genetic
+algorithm would also have been a good choice.
 
-**Fixes.** For about half of the silent failures a tested check works, most often the stuck-sensor check. After the fix the
-smallest silent fault was larger or gone in 11 of 13 variants. In two incubator variants it stayed the same: no check catches
-the smallest failure there (late readings), so the recommended check closes only a larger one. This is why the search must be
-repeated after a fix. There were no false alarms, but this only covers our noise model and our scenarios.
+**Small grids.** Here the true minimum is known. QuietFault found it in 12 of 15 cases and the genetic algorithm in 13. The worst
+gap of QuietFault was below 3 %, the worst gap of the genetic algorithm above 10 %. In version 1.0 the worst gap on a small grid
+was 52 %. It came from staying in one region, and the new step "look elsewhere" was added for this reason.
 
-**What software cannot see.** The faults that remain are mostly slow drifts and wrong scales that exist from power-on. The
-readings look like a normal process. Only an independent second sensor can help. In the tank this can be seen directly: with
-the float switch as second sensor and the cross-check, no silent failure was left in variant tank-d.
+**Missed faults.** "Smallest found" is not the smallest possible. The repeated search after a fix gives a useful check: in four of
+the 40 variants it found an even smaller fault, and this fault was already silent before the fix. So the first search had missed
+it. The tool now says this openly.
 
-**Reproduction.** About two thirds of the repeated runs with other noise seeds were silent again. The smallest fault sits at an
-edge by definition, so small changes push it over. The tool therefore also reports the smallest robust fault.
+**Named check.** The first recommendation was exactly the removed or weakened check in 8 of 13 variants. In four others the tool
+answered "none", because the smallest remaining failures were drifts, late readings or wrong scales that no check stops. In one
+variant, tank-g, it named another check, which works for that failure but was not the one we had removed. For the three complete
+variants it correctly named none.
 
-**Backends.** Native and AVR runs agreed in every case, with every pin change and UART byte in the same simulation step. To make
-sure that the comparison can fail, a test build contains a deliberate 16-bit overflow. It exists only on the AVR, and it is
-reported as a disagreement.
+**Fixes.** A tested check works for fewer than half of the silent failures. This is lower than on the development half, because
+the search now finds more slow drifts and late readings, and these are the hard ones. There were no false alarms, but this only
+covers our noise model and our scenarios.
+
+**The published thermostat.** The STC-1000+ firmware sounds an alarm when the sensor wire is broken or shorted, and it switches
+both relays off. This works in our test. But a probe that is frozen, shifted or drifting inside the valid range is trusted. In
+our model the cooling then runs until the beer is far too cold, and nobody is warned. The firmware has an optional alarm for the
+distance from the setpoint. It is off by default, and it uses the same reading, so it cannot see these faults either. A maximum
+cooling time or a rate check would catch several of them. This is no criticism of the author: a thermostat with one sensor cannot
+do much more, and the firmware is a hobby project without any safety claim. The result shows that silent failures are not only a
+property of firmware that we wrote ourselves.
+
+**Reproduction.** Many of the smallest faults are silent only for some noise seeds. A smallest fault sits at an edge by
+definition. The better a search is, the closer it gets to this edge. The tool therefore also reports the smallest robust fault.
+
+**Backends.** Native and AVR runs agreed in every case, with every pin change and UART byte in the same simulation step, also for
+the outside firmware. To make sure that the comparison can fail, a test build contains a deliberate 16-bit overflow. It exists
+only on the AVR, and it is reported as a disagreement.
 
 ## 7. Limitations
 
@@ -261,8 +305,9 @@ reported as a disagreement.
 - Both backends share the same physical model. Their agreement says something about the firmware, not about the physics.
 - A stuck sensor is modelled as an exactly constant value. The stuck-sensor check profits from this.
 - We chose the variants and the limits of the checks ourselves. Other firmware may give other results.
-- The test half is less independent than planned. A weakened check that never fires behaves like a removed one, so some test
-  variants have the same smallest silent fault as a development variant (see the equal numbers in the results table).
+- We wrote both the tool and most variants. The test half has other physics and partly outside firmware, but the types of checks
+  are the same. With 15 variants, only large differences between two methods can be shown.
+- The layer around the STC-1000+ firmware is ours. Its thermistor, display and buttons are not simulated in detail.
 - "Smallest found" is not a proof. Only the small grids were searched completely.
 - The severity depends on its weights and on the longest allowed duration.
 
@@ -272,6 +317,8 @@ reported as a disagreement.
 - Inject faults into actuators and the power supply.
 - Add a second sensor to each device and measure how much it helps.
 - Give the pair mode the same evaluation as the single faults.
+- Combine the shrinking of QuietFault with the population of a genetic algorithm.
+- Use the faults found after a fix to improve the first search.
 
 ## References
 
@@ -292,3 +339,4 @@ All sources were opened and read for this report, at least the abstract and the 
 7. R. Hildebrandt, A. Zeller. *Simplifying Failure-Inducing Input*, 2000.
    <https://www.cs.columbia.edu/~junfeng/08fa-e6998/sched/readings/delta-debug-2.pdf>
 8. simavr, an AVR simulator. <https://github.com/buserror/simavr>
+9. M. Staffansson. *STC-1000+*, firmware for the STC-1000 thermostat, 2014 to 2018. <https://github.com/matsstaff/stc1000p>

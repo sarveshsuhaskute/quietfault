@@ -178,9 +178,13 @@ def apply_fix(device: Device, base: dict[str, dict], add: tuple[str, ...], befor
     runner = make_runner(device, guards)
     res = quietfault_search(runner, Space.fine(device, scenarios, types), budget, seed,
                             lambda stage, n, total: say("searching again with the check on", n / max(total, 1)))
+    known = False
+    if res.best:  # was this fault already possible before the fix?
+        spec = RunSpec(res.best.scenario, (res.best.fault,), seed)
+        known = make_runner(device, base).run(spec).verdict == SILENT
     out = {
         "guards": guards, "added": list(add), "title": " + ".join(GUARD_TITLES[g] for g in add),
-        "search": search_summary(device, res), "change": compare(before.best, res.best),
+        "search": search_summary(device, res), "change": compare(before.best, res.best, known),
         "false_alarms": false_alarms(runner, 100),
     }
     if maps and before.best:

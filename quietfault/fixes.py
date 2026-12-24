@@ -110,13 +110,20 @@ def recommendation(row: dict) -> str:
             f"{row['false_alarms']['runs']} healthy runs).")
 
 
-def compare(before: Hit | None, after: Hit | None) -> dict:
-    """What the guard did to the smallest silent fault of the whole device."""
+def compare(before: Hit | None, after: Hit | None, was_there_before: bool = False) -> dict:
+    """What the guard did to the smallest silent fault of the whole device.
+    `was_there_before`: the fault found now is also silent without the guard."""
     if before is None:
         return {"status": "nothing to fix", "text": "No silent failure was found before the fix."}
     if after is None:
         return {"status": "closed", "text": "With the check on, the repeated search found no silent failure."}
     f = after.fault
+    if after.severity < before.severity - 1e-9:
+        why = ("It is silent in the original firmware too, so the first search missed it."
+               if was_there_before else "It is not silent in the original firmware, so the check made this worse.")
+        return {"status": "missed before" if was_there_before else "worse",
+                "text": f"The repeated search found an even smaller silent fault, severity {after.severity:.3f} "
+                        f"instead of {before.severity:.3f}. {why}"}
     same = (f.type, f.sensor) == (before.fault.type, before.fault.sensor)
     change = after.severity - before.severity
     size = f"smallest severity went from {before.severity:.3f} to {after.severity:.3f}"

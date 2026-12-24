@@ -13,7 +13,7 @@ export default function DeviceDrawing({ device, info, time }) {
     value: s.sensors[sensor.name].true[k], reading: s.sensors[sensor.name].reading[k], alarm: s.alarm[k] > 0,
     on, state, phase: (time * 3) % 24, sensors: s.sensors, k, device,
   }
-  const Draw = { tank: Tank, incubator: Incubator, fridge: Fridge, irrigation: Irrigation }[device.name] ?? Gauge
+  const Draw = { tank: Tank, incubator: Incubator, fridge: Fridge, irrigation: Irrigation, stc1000: Chamber }[device.name] ?? Gauge
   const hazard = info.markers.find((m) => m.kind === 'hazard')
   return (
     <div className="drawing">
@@ -122,6 +122,21 @@ function Irrigation({ value, reading, on, phase, state }) {
             : `M${x} 150V105M${x} 125Q${x + 16} 122 ${x + 18} 106M${x} 132Q${x - 16} 130 ${x - 18} 113`} />))}
       <Flow d="M20 70H200V88" phase={phase} on={on[0]} />
       <path d="M100 58L124 82V58L100 82Z" className={on[0] ? 'motor on' : 'motor'} /><text x="112" y="48" textAnchor="middle">valve</text>
+    </>
+  )
+}
+
+function Chamber({ value, reading, state, on }) {
+  return (
+    <>
+      <rect x="80" y="45" width="150" height="180" rx="8" className="body" />
+      <rect x="90" y="55" width="130" height="135" className="inside" />
+      <path d="M108 185V110Q108 98 122 96V84H138V96Q152 98 152 110V185Z" className="wall thin" />
+      <rect x="110" y="118" width="40" height="66" className="beer" />
+      <text x="130" y="156" textAnchor="middle" className="small">{num(state.beer)} °C</text>
+      <Thermo x={158} y={62} h={95} value={value} reading={reading} lo={0} hi={40} />
+      <circle cx="115" cy="208" r="9" className={on[0] ? 'cooler on' : 'motor'} /><text x="72" y="212" textAnchor="end">cooling</text>
+      <circle cx="195" cy="208" r="9" className={on[1] ? 'warmer on' : 'motor'} /><text x="238" y="212">heating</text>
     </>
   )
 }

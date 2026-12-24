@@ -61,7 +61,8 @@ Command line (activate the environment first with `source .venv/bin/activate`):
 | `quietfault search tank --pairs --runs 2000` | optional: two faults at once, with a limit on the runs |
 | `quietfault replay tank-1a2b3c` | shows a stored result on a timeline (`.2` at the end for the second finding) |
 | `quietfault confirm tank-1a2b3c` | replays the final faults on AVR machine code in simavr |
-| `quietfault evaluate` | runs the whole evaluation again (`make evaluate`) |
+| `quietfault evaluate` | runs the whole evaluation again, about 6 minutes (`make evaluate`) |
+| `quietfault evaluate --redraw` | writes tables and charts again from the stored data |
 | `quietfault demo` | the full story in the terminal |
 
 | Start a search | Before and after a fix | Confirmation on AVR code |
@@ -86,8 +87,13 @@ Command line (activate the environment first with `source .venv/bin/activate`):
 | Baby incubator (simulation) | temperature | too hot, too cold |
 | Medicine fridge | temperature, door switch | medicine too warm or too cold for too long |
 | Plant irrigation | soil moisture | flooding, drying out |
+| STC-1000+ thermostat | temperature | beer too warm, beer too cold |
 
-A fifth device needs only a new folder `devices/<name>/` with `device.yaml`, `firmware.c` and `model.c`. Nothing else
+The first four devices run firmware written for this project. The fifth runs **real open-source firmware** for a commercial
+thermostat, the [STC-1000+](https://github.com/matsstaff/stc1000p) by Mats Staffansson, with its control logic unchanged. See
+[devices/stc1000/third_party](devices/stc1000/third_party/README.md).
+
+Another device needs only a new folder `devices/<name>/` with `device.yaml`, `firmware.c` and `model.c`. Nothing else
 changes. The dashboard draws a simple gauge for devices without their own picture.
 
 ## How it is built
@@ -98,7 +104,7 @@ devices/     per device: control code, physical model, settings
 sim/         simulated world, fault injector, and the two backends
 quietfault/  search, explanation, fixes, reports, web server, command line
 web/         dashboard (React)
-evaluation/  24 firmware variants, answer key, generated results
+evaluation/  41 firmware variants, answer key, generated results
 tests/       unit and end-to-end tests
 ```
 
@@ -107,6 +113,13 @@ The same firmware source runs on two backends. The **fast backend** compiles it 
 so a difference can only come from the firmware on the chip.
 
 ## Results
+
+In short, on 16 firmware variants that were never used for tuning:
+
+- QuietFault always beat random search and a plain grid.
+- Against a tuned genetic algorithm and simulated annealing it was more reliable, but not significantly better.
+- Native and AVR runs agreed every time.
+- Published open-source thermostat firmware also has silent failures.
 
 See [evaluation/results/RESULTS.md](evaluation/results/RESULTS.md) for the generated numbers and
 [docs/REPORT.md](docs/REPORT.md) for the discussion.
@@ -124,4 +137,7 @@ See [evaluation/results/RESULTS.md](evaluation/results/RESULTS.md) for the gener
 
 [Report](docs/REPORT.md) · [Syllabus map](docs/SYLLABUS_MAP.md) · [Viva questions](docs/VIVA.md) · [Demo script](docs/DEMO.md)
 
-simavr is licensed under the GPL version 3. It is not part of this repository; the setup script downloads it.
+## Licences of other software
+
+simavr is licensed under the GPL version 3. It is not part of this repository; the setup script downloads it. The folder
+`devices/stc1000` contains and builds on the STC-1000+ firmware and is therefore under the GPL version 3 or later.

@@ -94,6 +94,7 @@ dt { color: var(--muted); } dd { margin: 0; font-weight: 600; font-variant-numer
 .water { fill: var(--water); } .moist { fill: var(--soil); } .spill { fill: none; stroke: var(--water); stroke-width: 5; stroke-linecap: round; }
 .pipe { fill: none; stroke: var(--line); stroke-width: 9; } .flow { fill: none; stroke: var(--true); stroke-width: 4; stroke-dasharray: 8 4; }
 .motor { fill: var(--safe); stroke: var(--block); stroke-width: 2; } .motor.on { fill: #0aac23; } .float { fill: var(--safe); stroke: var(--ink); } .float.on { fill: var(--read); }
+.beer { fill: #e0a33a; opacity: .75; } .cooler { fill: var(--true); stroke: var(--block); stroke-width: 2; } .warmer { fill: var(--read); stroke: var(--block); stroke-width: 2; }
 .glass { fill: var(--surface); stroke: var(--block); stroke-width: 1.5; } .hot { fill: var(--true); } .soft { fill: var(--line); }
 .heater { fill: none; stroke: var(--block); stroke-width: 3; } .heater.on { stroke: var(--read); stroke-width: 4; } .fan path { stroke: var(--block); stroke-width: 5; stroke-linecap: round; } .fan.on path { stroke: #0aac23; }
 .plant { fill: none; stroke: #0a8a2a; stroke-width: 4; stroke-linecap: round; } .plant.sad { stroke: #a87a2a; }

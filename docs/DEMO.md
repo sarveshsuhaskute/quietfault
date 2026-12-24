@@ -25,7 +25,7 @@ AVR machine code in a simulator. Both sides should agree." Show the table, and f
 **4:15 Honest limits.** In the terminal, show the last step of `make demo`: "A slow drift on a single sensor looks like a real
 change. QuietFault then says that no tested software check catches it, and suggests a second sensor."
 
-**4:40 Evaluation.** Open `evaluation/results/RESULTS.md`. "24 firmware variants, the same number of runs for every method, and
-an answer key that the tool never sees."
+**4:40 Evaluation.** Open `evaluation/results/RESULTS.md`. "40 firmware variants, the same number of runs for every method, and
+an answer key that the tool never sees. The last section shows published firmware that we did not write."
 
 **If something fails:** `make demo` in the terminal shows the same story without the browser.

@@ -147,7 +147,7 @@ def test_result_is_complete_and_stored(tank_result):
 def test_fix_is_searched_again(tank_result):
     fix = tank_result["fix"]
     assert fix["guards"] and fix["search"]["runs"] >= 1400
-    assert fix["change"]["status"] in ("closed", "reduced", "moved", "unchanged")
+    assert fix["change"]["status"] in ("closed", "reduced", "moved", "unchanged", "missed before")
 
 
 def test_results_do_not_depend_on_the_answer_key():

@@ -209,8 +209,10 @@ def print_confirm(conf: dict) -> None:
 
 
 def cmd_evaluate(args) -> int:
-    from .evaluate import evaluate
+    from .evaluate import evaluate, redraw
 
+    if args.redraw:
+        return redraw()
     return evaluate(split=args.split, quick=args.quick)
 
 
@@ -263,6 +265,7 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("evaluate", help="run the full evaluation and write all tables and charts")
     s.add_argument("--split", choices=["dev", "test", "all"], default="all")
     s.add_argument("--quick", action="store_true", help="small run for trying it out; writes to a separate folder")
+    s.add_argument("--redraw", action="store_true", help="only write tables and charts again from the stored data")
     s.set_defaults(fn=cmd_evaluate)
 
     s = sub.add_parser("demo", help="full demo in under 3 minutes")

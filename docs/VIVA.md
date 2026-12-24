@@ -1,4 +1,4 @@
-# 25 likely questions
+# 28 likely questions
 
 **1. What does QuietFault do?**
 It breaks the simulated sensors of a small device in many ways and finds the smallest fault that causes danger without any
@@ -76,14 +76,26 @@ The check may only move the problem. For example, the rate check stops sudden of
 becomes the smallest silent fault.
 
 **23. How did you test the tool itself?**
-We made 24 firmware variants, most with one check removed or weakened. The answers are in a file that only the scoring step
-reads. Half of the variants were kept for the final test. Some of them turned out to behave like
-development variants, which we state in the report.
+We made 40 firmware variants, most with one check removed or weakened. The answers are in a file that only the scoring step
+reads. 24 variants were used for development. The other 16 have different physics and were searched only once, at the end.
 
 **24. How is a run reproducible?**
 The noise is computed from a seed, the sensor number and the time step. The same seed always gives the same result, on any
 number of cores.
 
-**25. What would you do next?**
+**25. What did you compare your search with?**
+Random search, a plain grid, a genetic algorithm and simulated annealing. All get the same grid and the same number of runs. We
+also tuned the genetic algorithm and simulated annealing, so the comparison is fair. Our search clearly beats the simple ones.
+Against the two strong ones it is more reliable, but the difference in wins is not statistically significant.
+
+**26. Did you test firmware that you did not write?**
+Yes. We run the open-source STC-1000+ firmware for a commercial thermostat. Its control logic is unchanged. It has an alarm for a
+broken sensor wire, but by default none for a frozen or shifted sensor, so such faults are silent.
+
+**27. How can firmware for a PIC run on your system?**
+A small layer gives it the PIC registers as variables. Its endless main loop ends with a watchdog reset, and there we hand
+control back to our timer.
+
+**28. What would you do next?**
 Test on real hardware, add faults in actuators, add a second sensor to each device, and measure the physical models against
 real devices.

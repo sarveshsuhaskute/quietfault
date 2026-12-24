@@ -36,6 +36,7 @@ SLOW = {"stc1000": 2, "irrigation": 1, "fridge": 1}
 SHOWN = ("quietfault", "genetic", "random")  # in the dot charts; the tables have all
 NAMES = {"quietfault": "QuietFault", "genetic": "Genetic algorithm", "annealing": "Simulated annealing", "random": "Random search", "grid": "Plain grid"}
 COLORS = {"quietfault": "#257de0", "random": "#f47230", "genetic": "#00b894", "annealing": "#f2a600", "grid": "#ee7fac"}
+LINES = {"annealing": "--", "grid": "--"}
 MARKERS = {"quietfault": "o", "random": "s", "genetic": "^"}
 
 
@@ -258,12 +259,12 @@ def charts(rows: list[dict], out: Path, budget: int) -> None:
             ys.append(_med(ratio))
         pts = [(a, b) for a, b in zip(xs, ys) if b is not None]
         if pts:
-            ax.plot(*zip(*pts), color=COLORS[m], lw=2)
-            ax.annotate(NAMES[m], pts[-1], xytext=(6, 0), textcoords="offset points", va="center", color="#333")
+            ax.plot(*zip(*pts), color=COLORS[m], lw=2, label=NAMES[m], ls=LINES.get(m, "-"))
     ax.set_xlabel("Simulation runs")
     ax.set_ylabel("Best severity so far,\nrelative to the smallest known (median)")
-    ax.set_xlim(0, budget * 1.18)
-    ax.set_ylim(bottom=0.95)
+    ax.set_xlim(0, budget)
+    ax.set_ylim(0.95, 2.6)
+    ax.legend(loc="upper right")
     fig.tight_layout()
     fig.savefig(out / "convergence.svg", metadata=meta)
     plt.close(fig)
@@ -410,6 +411,32 @@ def results_md(data: dict) -> str:
     return "\n".join(out) + "\n"
 
 
+def write_all(data: dict, out: Path) -> None:
+    """Tables, charts and the report block, all from the stored raw data."""
+    (out / "summary.json").write_text(json.dumps(data, indent=1))
+    scored = [r for r in data["rows"] if r["split"] != "published"]
+    with open(out / "variants.csv", "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["variant", "split", *METHODS, "small_grid_minimum",
+                    "small_grid_quietfault", "expected_check", "named_check", "correct"])
+        for r, s in zip(scored, data["scores"]):
+            w.writerow([r["id"], r["split"], *(_med([x["best"] for x in r["methods"][m]]) for m in METHODS),
+                        r["small"]["minimum"], _med(r["small"]["best"]["quietfault"]), s["expected"], s["named"],
+                        s["correct"]])
+    test = [r for r in scored if r["split"] == "test"] or scored
+    charts(test, out, data["budget"])
+    (out / "RESULTS.md").write_text(results_md(data))
+    if out.name == "results":
+        fill_report(data["summary"], data["budget"], data["created"])
+
+
+def redraw() -> int:
+    out = EVAL_DIR / "results"
+    write_all(json.loads((out / "summary.json").read_text()), out)
+    print(f"Tables and charts written again from {out.relative_to(ROOT)}/summary.json; nothing was simulated.")
+    return 0
+
+
 def fill_report(summary: dict, budget: int, created: str) -> None:
     """Puts the generated table between the markers in docs/REPORT.md."""
     path = ROOT / "docs" / "REPORT.md"
@@ -468,19 +495,7 @@ def evaluate(split: str = "all", quick: bool = False) -> int:
     data = {"created": created, "budget": budget, "seeds": len(seeds), "summary": summary, "scores": scores,
             "machine": {"system": platform.platform(), "python": platform.python_version(), "workers": workers()},
             "seconds": round(time.time() - t0, 1), "rows": rows}
-    (out / "summary.json").write_text(json.dumps(data, indent=1))
-    with open(out / "variants.csv", "w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["variant", "split", *METHODS, "small_grid_minimum",
-                    "small_grid_quietfault", "expected_check", "named_check", "correct"])
-        for r, s in zip(scored, scores):
-            w.writerow([r["id"], r["split"], *(_med([x["best"] for x in r["methods"][m]]) for m in METHODS),
-                        r["small"]["minimum"], _med(r["small"]["best"]["quietfault"]), s["expected"], s["named"], s["correct"]])
-    test = [r for r in scored if r["split"] == "test"] or scored
-    charts(test, out, budget)
-    (out / "RESULTS.md").write_text(results_md(data))
-    if out.name == "results":
-        fill_report(summary, budget, created)
+    write_all(data, out)
     print("\n" + headline_table(summary))
     print(f"\n{time.time() - t0:.0f} s. Tables, charts and raw data: {out.relative_to(ROOT)}/")
     return 0

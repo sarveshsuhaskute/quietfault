@@ -97,7 +97,20 @@ def test_with_guards_keeps_the_base():
 
 
 def test_compare_texts():
+    from quietfault.runner import Outcome
+    from quietfault.search import Hit
+
+    def hit(kind, severity):
+        out = Outcome(0, 10.0, -1.0, 0, 0, severity, 0, 0, 0, 0, "silent")
+        return Hit("normal", Fault(kind, "level", 0, 10), out, severity)
+
     assert compare(None, None)["status"] == "nothing to fix"
+    assert compare(hit("offset", 0.2), None)["status"] == "closed"
+    assert compare(hit("offset", 0.2), hit("offset", 0.3))["status"] == "reduced"
+    assert compare(hit("offset", 0.2), hit("drift", 0.3))["status"] == "moved"
+    missed = compare(hit("offset", 0.2), hit("drift", 0.1), was_there_before=True)
+    assert missed["status"] == "missed before" and "missed it" in missed["text"]
+    assert compare(hit("offset", 0.2), hit("drift", 0.1))["status"] == "worse"
 
 
 test_guards.__test__ = False
