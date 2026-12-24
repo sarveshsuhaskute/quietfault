@@ -25,3 +25,21 @@ irrigation-c: {change: removed, check: max_on}
 irrigation-d: {change: none, check: none}
 irrigation-e: {change: weakened, check: rate}
 irrigation-f: {change: weakened, check: stuck}
+
+# written on 2026-12-24 for version 1.1, before any of these variants was searched
+tank-g: {change: removed, check: stuck}
+tank-h: {change: weakened, check: cross}
+tank-i: {change: none, check: none}
+incubator-g: {change: removed, check: stuck}
+incubator-h: {change: weakened, check: max_on}
+incubator-i: {change: weakened, check: rate}
+fridge-g: {change: weakened, check: max_on}
+fridge-h: {change: removed, check: stuck}
+fridge-i: {change: none, check: none}
+irrigation-g: {change: weakened, check: response}
+irrigation-h: {change: removed, check: stuck}
+irrigation-i: {change: removed, check: rate}
+stc1000-a: {change: none, check: none}
+stc1000-b: {change: removed, check: stuck}
+stc1000-c: {change: removed, check: rate}
+stc1000-d: {change: removed, check: max_on}

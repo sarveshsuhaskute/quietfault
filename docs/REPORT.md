@@ -109,7 +109,8 @@ A fault counts only if the same scenario with the same noise is safe without the
 
 Nine fault types must be compared with one number. We measure the effect, not the setting:
 
-- magnitude *m*: the largest difference between the reading with and without the fault, as a share of the sensor range
+- magnitude *m*: the largest difference between the reading with and without the fault, as a share of the sensor range. It is
+  measured until the outcome is decided, so what a long drift would do after that does not count
 - duration *d*: the fault duration, as a share of the longest duration allowed for the device
 - severity = (*m* + *d*) / 2
 

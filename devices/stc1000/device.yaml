@@ -50,23 +50,23 @@ grace_s: 300
 scenarios:
   warm_room:
     title: Warm room
-    length_s: 24000
+    length_s: 16800
   cold_garage:
     title: Cold garage
-    length_s: 24000
+    length_s: 16800
     params: {ambient: 8, ferment: 0.00001}
   day_night:
     title: Warm day, cold night
-    length_s: 24000
+    length_s: 16800
     params: {ambient: 30}
     events:
-      - {t: 9600, param: ambient, value: 18}
-      - {t: 14400, param: ambient, value: 10}
+      - {t: 6000, param: ambient, value: 18}
+      - {t: 9600, param: ambient, value: 10}
 
 faults:
-  max_duration_s: 14400
+  max_duration_s: 9600
   duration_step_s: 120
-  start_step_s: 240
+  start_step_s: 180
   max_delay_s: 3600
 
 guards:

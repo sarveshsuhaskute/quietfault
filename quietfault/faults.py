@@ -5,8 +5,10 @@ different for each type (see PARAM_TITLE). Faults of different types are
 compared with one common yardstick, the *severity*:
 
     magnitude m = largest reading error the fault caused, as a fraction of the
-                  sensor span (measured during the run, 0..1; 1 for a switch
-                  that reads the wrong way)
+                  sensor span (0..1; 1 for a switch that reads the wrong
+                  way). It is measured until the outcome of the run is decided,
+                  so what a long drift would do after the hazard and the grace
+                  period does not count.
     duration  d = fault duration / longest duration allowed for the device
     severity    = (m + d) / 2
 """

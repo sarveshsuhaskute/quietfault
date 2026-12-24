@@ -1,34 +1,64 @@
-# 24 firmware variants, 6 per device. Each line says only what is compiled in.
-# What was removed or weakened is in a separate key file that the search and
-# the diagnosis never open. {} means: the recommended limits of device.yaml.
+# Firmware variants. Each line says only what is compiled in and, for the test
+# half, which physical parameters differ from device.yaml. What was removed or
+# weakened is in a separate key file that the search and the diagnosis never
+# open. {} means: the recommended limits of device.yaml.
 #
-# split dev:  used while building QuietFault
-# split test: run only for the final evaluation
+# split dev:       24 variants used to build and tune QuietFault and its rivals.
+#                  12 of them were the test half of version 1.0; since their
+#                  results have been seen, they count as development data now.
+# split test:      16 new variants, written before version 1.1 was frozen and
+#                  run only for the final evaluation. Other physics, and four
+#                  of them on firmware that we did not write (stc1000).
+# split published: the open-source thermostat firmware exactly as published.
+#                  A case study, not scored.
 
 - {id: tank-a, split: dev, device: tank, guards: {range: {}, max_on: {}, stuck: {}, response: {}, cross: {}}}
 - {id: tank-b, split: dev, device: tank, guards: {range: {}, max_on: {}, rate: {}}}
 - {id: tank-c, split: dev, device: tank, guards: {range: {}, max_on: {}, rate: {}, stuck: {}, cross: {}}}
-- {id: tank-d, split: test, device: tank, guards: {range: {}, max_on: {}, rate: {}, stuck: {}}}
-- {id: tank-e, split: test, device: tank, guards: {range: {}, rate: {max_step: 30}, stuck: {}, cross: {}}}
-- {id: tank-f, split: test, device: tank, guards: {range: {}, rate: {}, stuck: {limit_s: 90}, max_on: {}}}
+- {id: tank-d, split: dev, device: tank, guards: {range: {}, max_on: {}, rate: {}, stuck: {}}}
+- {id: tank-e, split: dev, device: tank, guards: {range: {}, rate: {max_step: 30}, stuck: {}, cross: {}}}
+- {id: tank-f, split: dev, device: tank, guards: {range: {}, rate: {}, stuck: {limit_s: 90}, max_on: {}}}
 
 - {id: incubator-a, split: dev, device: incubator, guards: {range: {}, rate: {}, max_on: {}}}
 - {id: incubator-b, split: dev, device: incubator, guards: {range: {}, rate: {}, stuck: {}, response: {}, max_on: {limit_s: 900}}}
 - {id: incubator-c, split: dev, device: incubator, guards: {range: {}, stuck: {}, max_on: {}}}
-- {id: incubator-d, split: test, device: incubator, guards: {range: {}, rate: {}, stuck: {}, max_on: {}}}
-- {id: incubator-e, split: test, device: incubator, guards: {range: {}, rate: {}, stuck: {limit_s: 600}, max_on: {}}}
-- {id: incubator-f, split: test, device: incubator, guards: {range: {}, rate: {max_step: 5}, stuck: {}, response: {}}}
+- {id: incubator-d, split: dev, device: incubator, guards: {range: {}, rate: {}, stuck: {}, max_on: {}}}
+- {id: incubator-e, split: dev, device: incubator, guards: {range: {}, rate: {}, stuck: {limit_s: 600}, max_on: {}}}
+- {id: incubator-f, split: dev, device: incubator, guards: {range: {}, rate: {max_step: 5}, stuck: {}, response: {}}}
 
 - {id: fridge-a, split: dev, device: fridge, guards: {range: {}, rate: {}, max_on: {}, response: {}}}
 - {id: fridge-b, split: dev, device: fridge, guards: {range: {}, rate: {}, max_on: {}, stuck: {}, response: {}}}
 - {id: fridge-c, split: dev, device: fridge, guards: {range: {}, stuck: {}, response: {}, cross: {}, max_on: {}}}
-- {id: fridge-d, split: test, device: fridge, guards: {range: {}, rate: {}, stuck: {}}}
-- {id: fridge-e, split: test, device: fridge, guards: {range: {}, rate: {}, max_on: {}, stuck: {limit_s: 5400}}}
-- {id: fridge-f, split: test, device: fridge, guards: {range: {}, rate: {max_step: 15}, stuck: {}, max_on: {}}}
+- {id: fridge-d, split: dev, device: fridge, guards: {range: {}, rate: {}, stuck: {}}}
+- {id: fridge-e, split: dev, device: fridge, guards: {range: {}, rate: {}, max_on: {}, stuck: {limit_s: 5400}}}
+- {id: fridge-f, split: dev, device: fridge, guards: {range: {}, rate: {max_step: 15}, stuck: {}, max_on: {}}}
 
 - {id: irrigation-a, split: dev, device: irrigation, guards: {range: {}, rate: {}, max_on: {}}}
 - {id: irrigation-b, split: dev, device: irrigation, guards: {range: {}, stuck: {}, response: {}, max_on: {}}}
 - {id: irrigation-c, split: dev, device: irrigation, guards: {range: {}, rate: {}, stuck: {}}}
-- {id: irrigation-d, split: test, device: irrigation, guards: {range: {}, rate: {}, stuck: {}, max_on: {}}}
-- {id: irrigation-e, split: test, device: irrigation, guards: {range: {}, rate: {max_step: 40}, stuck: {}, max_on: {}}}
-- {id: irrigation-f, split: test, device: irrigation, guards: {range: {}, rate: {}, stuck: {limit_s: 9000}, max_on: {}}}
+- {id: irrigation-d, split: dev, device: irrigation, guards: {range: {}, rate: {}, stuck: {}, max_on: {}}}
+- {id: irrigation-e, split: dev, device: irrigation, guards: {range: {}, rate: {max_step: 40}, stuck: {}, max_on: {}}}
+- {id: irrigation-f, split: dev, device: irrigation, guards: {range: {}, rate: {}, stuck: {limit_s: 9000}, max_on: {}}}
+
+- {id: tank-g, split: test, device: tank, model: {pump_rate: 1.4, demand: 0.3}, guards: {range: {}, rate: {}, response: {}}}
+- {id: tank-h, split: test, device: tank, model: {demand: 0.15, level0: 62}, guards: {range: {}, rate: {}, max_on: {}, stuck: {}, cross: {defines: {QF_CROSS_FULL: 5000, QF_CROSS_NOT_FULL: 9700}}}}
+- {id: tank-i, split: test, device: tank, model: {pump_rate: 1.2, refill: 0.2}, guards: {range: {}, rate: {}, stuck: {}, response: {}, cross: {}}}
+
+- {id: incubator-g, split: test, device: incubator, model: {room: 21, gain: 31}, guards: {range: {}, max_on: {}, response: {}}}
+- {id: incubator-h, split: test, device: incubator, model: {gain: 22, loss: 0.9}, guards: {range: {}, rate: {}, stuck: {}, max_on: {limit_s: 400}}}
+- {id: incubator-i, split: test, device: incubator, model: {room: 27}, guards: {range: {}, rate: {max_step: 2.0}, stuck: {}, response: {}, max_on: {}}}
+
+- {id: fridge-g, split: test, device: fridge, model: {cool: 0.016, ambient: 22}, guards: {range: {}, rate: {}, stuck: {}, max_on: {limit_s: 7000}}}
+- {id: fridge-h, split: test, device: fridge, model: {cool: 0.0115}, guards: {range: {}, rate: {}, max_on: {}, response: {}}}
+- {id: fridge-i, split: test, device: fridge, model: {ambient: 29, cool: 0.015}, guards: {range: {}, rate: {}, max_on: {}, stuck: {}, cross: {}}}
+
+- {id: irrigation-g, split: test, device: irrigation, model: {flow: 0.035}, guards: {range: {}, rate: {}, stuck: {}, response: {min_change: 0.5}}}
+- {id: irrigation-h, split: test, device: irrigation, model: {flow: 0.018, use: 0.0035}, guards: {range: {}, rate: {}, max_on: {limit_s: 2400}}}
+- {id: irrigation-i, split: test, device: irrigation, model: {use: 0.002}, guards: {range: {}, stuck: {}, max_on: {}, response: {}}}
+
+- {id: stc1000-a, split: test, device: stc1000, model: {ambient: 24}, guards: {rate: {}, stuck: {}, max_on: {}, response: {}}}
+- {id: stc1000-b, split: test, device: stc1000, guards: {rate: {}, max_on: {}, response: {}}}
+- {id: stc1000-c, split: test, device: stc1000, model: {cool: 0.015}, guards: {stuck: {}, max_on: {}, response: {}}}
+- {id: stc1000-d, split: test, device: stc1000, model: {heat: 0.012}, guards: {rate: {}, stuck: {}, response: {}}}
+
+- {id: stc1000-published, split: published, device: stc1000, guards: {}}

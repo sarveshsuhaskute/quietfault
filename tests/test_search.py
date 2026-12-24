@@ -10,7 +10,8 @@ from quietfault.analysis import analyse, load_result, make_runner
 from quietfault.explain import ACT0, T, explain
 from quietfault.faults import Fault, Space
 from quietfault.runner import LOUD, SAFE, SILENT, RunSpec
-from quietfault.search import exhaustive_search, grid_search, pareto, quietfault_search, random_search
+from quietfault.search import (_floor, annealing_search, exhaustive_search, genetic_search, grid_search, pareto,
+                               quietfault_search, random_search)
 
 
 @pytest.fixture(scope="module")
@@ -21,10 +22,41 @@ def tank_result():
 def test_budget_is_respected(tank):
     r = make_runner(tank, tank.shipped)
     sp = Space.fine(tank, ["normal"])
-    for method in (quietfault_search, random_search, grid_search):
+    for method in (quietfault_search, genetic_search, annealing_search, random_search, grid_search):
         res = method(r, sp, 500)
         assert 450 <= res.runs <= 500, method.__name__
         assert sum(res.counts.values()) == res.runs
+        for h in res.hits[:10]:
+            assert sp.contains(h.scenario, h.fault)
+
+
+def test_rival_methods_are_reproducible(tank):
+    r = make_runner(tank, tank.shipped)
+    sp = Space.fine(tank, ["normal"])
+    for method in (genetic_search, annealing_search):
+        a, b = method(r, sp, 400, seed=3), method(r, sp, 400, seed=3)
+        assert [h.fault for h in a.hits] == [h.fault for h in b.hits] and a.curve == b.curve
+
+
+def test_pruning_never_drops_a_fault_that_could_win(device):
+    """The search skips points whose lowest possible severity is not better
+    than the best one so far. That is only valid if no silent fault is ever
+    less severe than this bound. Checked on random points of every type."""
+    r = make_runner(device, {})
+    sp = Space.fine(device)
+    rng = np.random.default_rng(5)
+    specs, floors = [], []
+    for lane in sp.lanes:
+        for _ in range(12):
+            i, j, k = (int(rng.integers(0, n)) for n in lane.shape)
+            specs.append(RunSpec(lane.scenario, (lane.fault(i, j, k),), 1))
+            floors.append(_floor(lane, j, k, device.max_duration_s))
+    checked = 0
+    for s, o, low in zip(specs, r.run_many(specs), floors):
+        if o.verdict == SILENT:
+            checked += 1
+            assert low <= r.severity(s, o) + 1e-9, s
+    assert checked > 5
 
 
 def test_wording_depends_on_full_coverage(tank):

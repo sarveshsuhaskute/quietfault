@@ -159,11 +159,15 @@ class Device:
         return self.hazards[index]
 
 
-def _parse(name: str, folder: Path) -> Device:
+def _parse(name: str, folder: Path, model: dict[str, float] | None = None) -> Device:
     raw = yaml.safe_load((folder / "device.yaml").read_text())
+    unknown = set(model or {}) - set(raw["model"]["params"])
+    if unknown:
+        raise DeviceError(f"{name}: unknown model parameters {sorted(unknown)}")
+    raw["model"]["params"].update(model or {})
     dev = Device(name=name, raw=raw, dir=folder)
-    model = raw["model"]
-    states, param_names = model["states"], list(model["params"])
+    spec = raw["model"]
+    states, param_names = spec["states"], list(spec["params"])
     if len(states) > MAX_STATES or len(param_names) > MAX_PARAMS:
         raise DeviceError(f"{name}: too many model states or parameters")
     acts = [a["name"] for a in raw["actuators"]]
@@ -182,7 +186,7 @@ def _parse(name: str, folder: Path) -> Device:
             while_on=acts.index(h["while_on"]) if "while_on" in h else -1,
             driver_act=acts.index(h["driver"]["actuator"]), driver_on=bool(h["driver"]["active"])))
     for key, sc in raw["scenarios"].items():
-        values = {**model["params"], **sc.get("params", {})}
+        values = {**spec["params"], **sc.get("params", {})}
         unknown = set(values) - set(param_names)
         if unknown:
             raise DeviceError(f"{name}/{key}: unknown model parameters {sorted(unknown)}")
@@ -197,7 +201,7 @@ def _parse(name: str, folder: Path) -> Device:
     for g in list(raw["guards"]) + list(raw["shipped"]):
         if g not in GUARDS:
             raise DeviceError(f"{name}: unknown guard '{g}'")
-    sample, dt_ms = raw["firmware"]["sample_ms"], model["dt_s"] * 1000
+    sample, dt_ms = raw["firmware"]["sample_ms"], spec["dt_s"] * 1000
     if abs(dt_ms / sample - round(dt_ms / sample)) > 1e-9 or round(dt_ms / sample) < 1:
         raise DeviceError(f"{name}: the physics step ({dt_ms} ms) must be a whole number of samples")
     if dt_ms != sample and raw["firmware"]["samples_per_control"] != 1:
@@ -215,3 +219,9 @@ def load_device(name: str) -> Device:
     if name not in list_devices():
         raise DeviceError(f"unknown device '{name}'. Available: {', '.join(list_devices())}")
     return _parse(name, folder)
+
+
+def changed_device(name: str, model: dict[str, float] | None) -> Device:
+    """The same device with other physical parameters, for the evaluation. The
+    firmware is unchanged. A value set by a scenario itself still wins."""
+    return _parse(name, load_device(name).dir, model) if model else load_device(name)

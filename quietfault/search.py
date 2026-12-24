@@ -8,9 +8,10 @@ The search works on a fixed grid (faults.Space) and has three stages:
 3. shrink   from the best silent points of every separate silent region, step
             down in duration and magnitude, move the start time, and keep a
             move only if the fault is still silent. Steps halve until even the
-            direct neighbours are no smaller. Leftover runs re-check the
-            surroundings of the best points, also at far away start times, and
-            jump over loud or safe gaps.
+            direct neighbours are no smaller. After every round some runs go to
+            random points of the whole grid that could still beat the best
+            one, so that new regions join the next round. Leftover runs
+            re-check the surroundings of the best points in the same mix.
 
 A bigger fault is never assumed to be worse: every point that is reported was
 run, and nothing is inferred between points.
@@ -296,6 +297,41 @@ def _around(ev: Evaluator, p: Point, n: int, rng: np.random.Generator) -> list[P
     return [q for q in out if ev.inside(q)]
 
 
+def _floor(lane: Lane, j: int, k: int, top: float) -> float:
+    """The smallest severity this grid point can possibly have. The duration
+    is known before the run. An offset shifts the reading by its own size, but
+    the reading stops at the supply rails, which are only a little beyond the
+    sensor range, so just 8 % of the span is certain. For the other types the
+    error depends on the run, so only the duration counts."""
+    error = min(abs(lane.params[k]), 0.08) if lane.type == "offset" else 0.0
+    return 0.5 * min(1.0, lane.durations[j] / top) + 0.5 * error
+
+
+def _promising(ev: Evaluator, n: int, rng: np.random.Generator, power_on: float = 0.15) -> list[Point]:
+    """Random points from the whole grid, but only such that could still beat
+    the best silent fault of the search. This escapes a wrong region without
+    wasting runs on faults that are too big anyway."""
+    top = ev.runner.device.max_duration_s
+    out: list[Point] = []
+    lanes = ev.space.lanes
+    for _ in range(40 * n):
+        if len(out) >= n:
+            break
+        m = int(rng.integers(0, len(lanes)))
+        a, b, c = lanes[m].shape
+        i = 0 if rng.random() < power_on else int(rng.integers(0, a))
+        p = Point(m, i, int(rng.integers(0, b)), int(rng.integers(0, c)))
+        if p not in ev.seen and _floor(lanes[m], p.j, p.k, top) < ev.best:
+            out.append(p)
+    return out
+
+
+# Tuned on the development variants only.
+SWEEP_SHARE = 0.20    # of all runs, for the first spread-out sample
+EXPLORE_SHARE = 0.15  # extra runs elsewhere, per run spent on shrinking
+RECHECK_SPLIT = 0.5   # neighbours of the best points against promising points anywhere
+
+
 def quietfault_search(runner: Runner, space: Space, budget: int, seed: int = 1,
                       progress: Progress | None = None, search_seed: int | None = None) -> SearchResult:
     """`seed` fixes the sensor noise and, unless `search_seed` is given, also
@@ -313,7 +349,7 @@ def quietfault_search(runner: Runner, space: Space, budget: int, seed: int = 1,
         ev.run(all_points(space))
     else:
         ev.stage = "coarse sweep"
-        share = 0.30 * ev.budget / len(space.lanes)
+        share = SWEEP_SHARE * ev.budget / len(space.lanes)
         batch = []
         for n, lane in enumerate(space.lanes):
             want = min(lane.size, max(3, int(share)))
@@ -354,6 +390,8 @@ def quietfault_search(runner: Runner, space: Space, budget: int, seed: int = 1,
             tried.update(ends)
             if len(ev.seen) == before or len(tried) > 200:
                 break
+            # look elsewhere too, so that new regions join the next round
+            ev.run(_promising(ev, int(EXPLORE_SHARE * (len(ev.seen) - before)), rng))
 
         ev.stage = "re-checking neighbours"
         idle = 0
@@ -370,9 +408,11 @@ def quietfault_search(runner: Runner, space: Space, budget: int, seed: int = 1,
             for p in silent:
                 best_by_lane.setdefault(p.lane, p)
             tops = sorted(best_by_lane.values(), key=lambda p: _key(ev, p))[:8]
-            n = max(4, min(96, ev.left) // len(tops))
+            room = min(96, ev.left)
+            n = max(2, int(room * (1 - RECHECK_SPLIT)) // len(tops))
             old = ev.best
-            got = ev.run([q for p in tops for q in _around(ev, p, n, rng)])
+            got = ev.run([q for p in tops for q in _around(ev, p, n, rng)]
+                         + _promising(ev, int(room * RECHECK_SPLIT), rng))
             idle = 0 if got else idle + 1
             if ev.best < old and ev.left > 0:
                 _shrink(ev, [min((p for p in ev.seen if ev.silent(p)), key=lambda p: _key(ev, p))], cap=ev.left)
@@ -459,6 +499,87 @@ def _even(n: int, lane: Lane, want: int) -> list[Point]:
         if rest:
             pts.update(dict.fromkeys(rest[int((z + 0.5) / extra * len(rest))] for z in range(extra)))
     return list(pts)
+
+
+def _fitness(ev: Evaluator, p: Point) -> float:
+    """Smaller is better. Silent faults rank by severity. For the others the
+    value still points towards silent ones: loud before safe, and among safe
+    faults the stronger ones first, because those are closer to a hazard."""
+    o, sev = ev.seen[p]
+    return sev if o.verdict == SILENT else (1.0 + sev if o.verdict == LOUD else 3.0 - sev)
+
+
+def _random_points(space: Space, rng: np.random.Generator, n: int) -> list[Point]:
+    lanes = rng.integers(0, len(space.lanes), size=n)
+    return [Point(int(m), *(int(rng.integers(0, k)) for k in space.lanes[m].shape)) for m in lanes]
+
+
+def _mutate(space: Space, p: Point, rng: np.random.Generator, scale: float) -> Point:
+    """A random step whose size is a share of each axis; at least one cell."""
+    shape = space.lanes[p.lane].shape
+    idx = [min(n - 1, max(0, v + int(round(rng.normal(0, max(1.0, scale * n)))))) if rng.random() < 0.7 else v
+           for v, n in zip(p.idx, shape)]
+    return Point(p.lane, *idx)
+
+
+def genetic_search(runner: Runner, space: Space, budget: int, seed: int = 1, noise_seed: int = 1,
+                   size: int | None = None, step: float = 0.15) -> SearchResult:
+    """A standard genetic algorithm: tournament selection, uniform crossover
+    inside one lane, mutation with a shrinking step, elitism, and a share of
+    newcomers in every generation so that it does not lose diversity."""
+    rng = np.random.default_rng(seed + 20_000)
+    space, bugs = split_baselines(runner, space, noise_seed)
+    ev = Evaluator(runner, space, min(budget, space.size), noise_seed)
+    size = size or 48  # best of the sizes tried on the development variants
+    pop = ev.run(_random_points(space, rng, 3 * size)) if space.lanes else []
+    idle = 0
+    while pop and ev.left > 0 and idle < 20:
+        pop = sorted(dict.fromkeys(pop), key=lambda p: (_fitness(ev, p), p.lane, p.idx))[:size]
+        progress = len(ev.seen) / ev.budget
+        children = _random_points(space, rng, size // 8)
+        while len(children) < size:
+            a, b = (min((pop[int(rng.integers(0, len(pop)))] for _ in range(3)),
+                        key=lambda p: (_fitness(ev, p), p.lane, p.idx)) for _ in range(2))
+            if a.lane == b.lane and rng.random() < 0.7:
+                a = Point(a.lane, *(x if rng.random() < 0.5 else y for x, y in zip(a.idx, b.idx)))
+            children.append(_mutate(space, a, rng, step * (1 - progress) + 0.005))
+        fresh = ev.run(children)
+        idle = 0 if fresh else idle + 1
+        pop += fresh
+    res = ev.result("genetic")
+    res.bugs = bugs
+    return res
+
+
+def annealing_search(runner: Runner, space: Space, budget: int, seed: int = 1, noise_seed: int = 1,
+                     chains: int | None = None, hot: float = 0.15) -> SearchResult:
+    """Simulated annealing with several chains side by side. A tenth of the
+    runs picks the starting points; chains that end up far behind restart
+    from the best point of another chain."""
+    rng = np.random.default_rng(seed + 30_000)
+    space, bugs = split_baselines(runner, space, noise_seed)
+    ev = Evaluator(runner, space, min(budget, space.size), noise_seed)
+    chains = chains or 12  # best of the numbers tried on the development variants
+    first = ev.run(_random_points(space, rng, max(chains, budget // 10))) if space.lanes else []
+    rank = lambda p: (_fitness(ev, p), p.lane, p.idx)  # noqa: E731
+    state = sorted(first, key=rank)[:chains]
+    idle = 0
+    while state and ev.left > 0 and idle < 60:
+        progress = len(ev.seen) / ev.budget
+        heat = hot * (0.01 / hot) ** progress
+        steps = [_mutate(space, p, rng, 0.12 * (1 - progress) + 0.004) for p in state]
+        idle = 0 if ev.run(steps) else idle + 1
+        for n, q in enumerate(steps):
+            if q in ev.seen:
+                worse = _fitness(ev, q) - _fitness(ev, state[n])
+                if worse <= 0 or rng.random() < np.exp(-worse / heat):
+                    state[n] = q
+        if rng.random() < 0.05:
+            order = sorted(range(len(state)), key=lambda n: rank(state[n]))
+            state[order[-1]] = state[order[0]]
+    res = ev.result("annealing")
+    res.bugs = bugs
+    return res
 
 
 def exhaustive_search(runner: Runner, space: Space, seed: int = 1, progress: Progress | None = None) -> SearchResult:

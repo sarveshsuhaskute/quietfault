@@ -23,7 +23,9 @@ def score(rows: list[dict]) -> list[dict]:
     key = yaml.safe_load(KEY_FILE.read_text())
     out = []
     for r in rows:
-        k = key[r["id"]]
+        k = key.get(r["id"])
+        if k is None:  # the published firmware is a case study without a key
+            continue
         named = diagnosis(r)
         first = r["findings"][0]["recommended"] if r["findings"] else None
         any_named = {g for f in r["findings"] for g in (f["recommended"] or [])}

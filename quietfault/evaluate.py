@@ -14,6 +14,7 @@ import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime, timezone
+from math import comb
 from pathlib import Path
 
 import yaml
@@ -21,19 +22,21 @@ import yaml
 from .analysis import make_runner
 from .build import avr_missing
 from .confirm import confirm_runs
-from .devices import ROOT, load_device
+from .devices import ROOT, changed_device
 from .faults import Space, describe
 from .fixes import false_alarms, test_guards, with_guards
 from .runner import RunSpec, workers
-from .search import (SearchResult, exhaustive_search, grid_search, quietfault_search, random_search, reproduce,
-                     robust_version)
+from .search import (SearchResult, annealing_search, exhaustive_search, genetic_search, grid_search,
+                     quietfault_search, random_search, reproduce, robust_version)
 
 EVAL_DIR = ROOT / "evaluation"
-BUDGET, RANDOM_SEEDS, SMALL_SHARE = 3000, range(1, 6), 0.2
-METHODS = ("quietfault", "random", "grid")
-NAMES = {"quietfault": "QuietFault", "random": "Random search", "grid": "Plain grid"}
-COLORS = {"quietfault": "#257de0", "random": "#f47230", "grid": "#00b894"}
-MARKERS = {"quietfault": "o", "random": "s", "grid": "^"}
+BUDGET, SEEDS, SMALL_SHARE = 3000, range(1, 4), 0.2
+METHODS = ("quietfault", "genetic", "annealing", "random", "grid")
+SLOW = {"stc1000": 2, "irrigation": 1, "fridge": 1}
+SHOWN = ("quietfault", "genetic", "random")  # in the dot charts; the tables have all
+NAMES = {"quietfault": "QuietFault", "genetic": "Genetic algorithm", "annealing": "Simulated annealing", "random": "Random search", "grid": "Plain grid"}
+COLORS = {"quietfault": "#257de0", "random": "#f47230", "genetic": "#00b894", "annealing": "#f2a600", "grid": "#ee7fac"}
+MARKERS = {"quietfault": "o", "random": "s", "genetic": "^"}
 
 
 def _kinds(res: SearchResult) -> int:
@@ -46,19 +49,30 @@ def _brief(res: SearchResult) -> dict:
             "best": res.best.severity if res.best else None, "curve": res.curve}
 
 
-def evaluate_variant(v: dict, budget: int, random_seeds: range) -> dict:
-    device = load_device(v["device"])
+def _all_methods(runner, space: Space, budget: int, seeds: range, first: SearchResult) -> dict:
+    """Every method on the same grid with the same number of runs. Methods
+    that make random choices run once per seed; the sensor noise is the same."""
+    return {
+        "quietfault": [_brief(first)] + [_brief(quietfault_search(runner, space, budget, 1, search_seed=s))
+                                         for s in list(seeds)[1:]],
+        "genetic": [_brief(genetic_search(runner, space, budget, s)) for s in seeds],
+        "annealing": [_brief(annealing_search(runner, space, budget, s)) for s in seeds],
+        "random": [_brief(random_search(runner, space, budget, s)) for s in seeds],
+        "grid": [_brief(grid_search(runner, space, budget, 1))],
+    }
+
+
+def evaluate_variant(v: dict, budget: int, seeds: range) -> dict:
+    device = changed_device(v["device"], v.get("model"))
     guards = v["guards"]
     runner = make_runner(device, guards)
     space = Space.fine(device)
-    row: dict = {"id": v["id"], "split": v["split"], "device": v["device"], "guards": guards, "methods": {},
+    row: dict = {"id": v["id"], "split": v["split"], "device": v["device"], "guards": guards, "model": v.get("model", {}),
                  "findings": []}
 
     qf = quietfault_search(runner, space, budget, 1)
     row["bugs"] = qf.bugs
-    row["methods"]["quietfault"] = [_brief(qf)]
-    row["methods"]["random"] = [_brief(random_search(runner, space, budget, s)) for s in random_seeds]
-    row["methods"]["grid"] = [_brief(grid_search(runner, space, budget, 1))]
+    row["methods"] = _all_methods(runner, space, budget, seeds, qf)
 
     specs = [RunSpec(s, (), 1) for s in device.scenarios]
     for h in sorted(qf.best_per_type().values(), key=lambda h: h.severity)[:6]:
@@ -93,9 +107,8 @@ def evaluate_variant(v: dict, budget: int, random_seeds: range) -> dict:
     n = int(small.size * SMALL_SHARE)
     row["small"] = {"scenario": sc, "grid": small.size, "budget": n,
                     "minimum": truth.best.severity if truth.best else None, "silent": truth.counts["silent"],
-                    "quietfault": [_brief(quietfault_search(runner, small, n, 1))["best"]],
-                    "random": [_brief(random_search(runner, small, n, s))["best"] for s in random_seeds],
-                    "grid_search": [_brief(grid_search(runner, small, n, 1))["best"]]}
+                    "best": {m: [x["best"] for x in xs] for m, xs in _all_methods(
+                        runner, small, n, seeds, quietfault_search(runner, small, n, 1)).items()}}
     row["confirm"] = confirm_runs(device, guards, specs)
     return row
 
@@ -108,6 +121,13 @@ def _med(xs: list) -> float | None:
     ys = [float("inf") if x is None else x for x in xs]
     m = st.median(ys) if ys else float("inf")
     return None if m == float("inf") else m
+
+
+def _sign_test(wins: int, losses: int) -> float | None:
+    """Two-sided sign test: how likely is such a lopsided score if both
+    methods were equally good? Ties are left out."""
+    n, k = wins + losses, min(wins, losses)
+    return min(1.0, 2 * sum(comb(n, i) for i in range(k + 1)) / 2**n) if n else None
 
 
 def _reach(curve: list, target: float) -> int | None:
@@ -135,22 +155,22 @@ def summarise(rows: list[dict], scores: list[dict]) -> dict:
             "reached_10pct": sum(x is not None for x in reach), "reach_of": len(reach),
             "median_runs_to_10pct": _med(reach),
         }
-    for other in ("random", "grid"):
+    for other in METHODS[1:]:
         w = t = lo = 0
         for r in rows:
-            a, b = r["methods"]["quietfault"][0]["best"], _med([x["best"] for x in r["methods"][other]])
+            a, b = _med([x["best"] for x in r["methods"]["quietfault"]]), _med([x["best"] for x in r["methods"][other]])
             if a is None and b is None or (a is not None and b is not None and abs(a - b) < 1e-9):
                 t += 1
             elif b is None or (a is not None and a < b):
                 w += 1
             else:
                 lo += 1
-        out[f"versus_{other}"] = {"wins": w, "ties": t, "losses": lo}
+        out[f"versus_{other}"] = {"wins": w, "ties": t, "losses": lo, "p": _sign_test(w, lo)}
 
     small = [r["small"] for r in rows if r["small"]["minimum"]]
     out["small_grid"] = {"variants": len(small)}
-    for m, k in (("quietfault", "quietfault"), ("random", "random"), ("grid", "grid_search")):
-        gaps = [_med([None if x is None else x / s["minimum"] - 1 for x in s[k]]) for s in small]
+    for m in METHODS:
+        gaps = [_med([None if x is None else x / s["minimum"] - 1 for x in s["best"][m]]) for s in small]
         out["small_grid"][m] = {"exact": sum(g is not None and g < 1e-9 for g in gaps), "median_gap": _med(gaps),
                                 "worst_gap": None if None in gaps else max(gaps, default=None),
                                 "not_found": gaps.count(None)}
@@ -211,12 +231,12 @@ def charts(rows: list[dict], out: Path, budget: int) -> None:
     y = {r["id"]: n - 1 - i for i, r in enumerate(rows)}
 
     fig, ax = plt.subplots(figsize=(8, 0.29 * n + 1.5))
-    for m in METHODS:
+    for m in SHOWN:
         pts = [(_med([x["best"] for x in r["methods"][m]]), y[r["id"]]) for r in rows]
         pts = [p for p in pts if p[0] is not None]
         ax.scatter([p[0] for p in pts], [p[1] for p in pts], s=46, marker=MARKERS[m], color=COLORS[m],
                    edgecolor="white", linewidth=0.8, label=NAMES[m], zorder=3)
-    ax.set_yticks(list(y.values()), [f"{r['id']} ({r['split']})" for r in rows])
+    ax.set_yticks(list(y.values()), [r["id"] for r in rows])
     ax.set_xlabel("Severity of the smallest silent fault found (smaller is better)")
     ax.set_xlim(left=0)
     ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1), ncol=3)
@@ -250,16 +270,16 @@ def charts(rows: list[dict], out: Path, budget: int) -> None:
 
     small = [r for r in rows if r["small"]["minimum"]]
     fig, ax = plt.subplots(figsize=(8, 0.29 * len(small) + 1.5))
-    for m, k in (("quietfault", "quietfault"), ("random", "random"), ("grid", "grid_search")):
+    for m in SHOWN:
         pts = []
         for i, r in enumerate(small):
-            g = _med([None if v is None else 100 * (v / r["small"]["minimum"] - 1) for v in r["small"][k]])
+            g = _med([None if v is None else 100 * (v / r["small"]["minimum"] - 1) for v in r["small"]["best"][m]])
             if g is not None:
                 pts.append((g, len(small) - 1 - i))
         if pts:
             ax.scatter(*zip(*pts), s=46, marker=MARKERS[m], color=COLORS[m], edgecolor="white", linewidth=0.8,
                        label=NAMES[m], zorder=3)
-    ax.set_yticks(range(len(small)), [f"{r['id']} ({r['split']})" for r in reversed(small)])
+    ax.set_yticks(range(len(small)), [r["id"] for r in reversed(small)])
     ax.set_xlabel(f"Gap from the true grid minimum in percent, using {SMALL_SHARE:.0%} of the grid (0 is perfect)")
     ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1), ncol=3)
     fig.tight_layout()
@@ -284,7 +304,8 @@ def _md(head: list[str], rows: list[list]) -> str:
 
 
 def _versus(v: dict) -> str:
-    return f"{v['wins']} smaller, {v['ties']} equal, {v['losses']} larger"
+    p = "" if v["p"] is None else (", p < 0.001" if v["p"] < 0.001 else f", p = {v['p']:.3f}")
+    return f"{v['wins']} smaller, {v['ties']} equal, {v['losses']} larger{p}"
 
 
 def headline_table(s: dict) -> str:
@@ -306,9 +327,9 @@ def headline_table(s: dict) -> str:
     lines += [
         row("QuietFault: runs needed to get within 10 % (median)",
             lambda x: _f(x["quietfault"]["median_runs_to_10pct"], 0)),
-        row("QuietFault against random search", lambda x: _versus(x["versus_random"])),
-        row("QuietFault against plain grid", lambda x: _versus(x["versus_grid"])),
     ]
+    for m in METHODS[1:]:
+        lines.append(row(f"QuietFault against {NAMES[m].lower()}", lambda x: _versus(x[f"versus_{m}"])))
     for m in METHODS:
         lines.append(row(f"Small grid, {NAMES[m]}: true minimum found",
                          lambda x: f"{x['small_grid'][m]['exact']} of {x['small_grid']['variants']}"))
@@ -337,11 +358,30 @@ def headline_table(s: dict) -> str:
     return _md(["Measure", *(p if p != "all" else "all" for p in parts)], lines)
 
 
+def _published(rows: list[dict]) -> list[str]:
+    """The case study: firmware from outside, exactly as published."""
+    if not rows:
+        return []
+    r = rows[0]
+    c = r["confirm"]
+    table = _md(["Smallest silent fault per type", "Scenario", "Hazard", "Severity", "Silent under other noise",
+                 "Check that works"],
+                [[f["text"], f["scenario"], f["hazard"], _f(f["severity"]),
+                  f"{f['reproduction']['silent']} of {f['reproduction']['seeds']}",
+                  " + ".join(f["recommended"]) if f["recommended"] else "none"] for f in r["findings"]])
+    conf = f"Both backends agree on {c['agreed']} of {c['total']} runs." if c["done"] else "Confirmation not done."
+    return ["## Case study: published open-source firmware (STC-1000+)", "",
+            f"Unchanged thermostat logic, no added checks. {conf} The firmware uses {c.get('flash_bytes', '?')} bytes of "
+            f"flash on the ATmega328P.", "", table, ""]
+
+
 def results_md(data: dict) -> str:
     rows, scores = data["rows"], {s["id"]: s for s in data["scores"]}
     med = lambda r, m: _med([x["best"] for x in r["methods"][m]])  # noqa: E731
-    t = _md(["Variant", "Split", "QuietFault", "Random (median)", "Grid", "Expected check", "Named check", "Correct"],
-            [[r["id"], r["split"], _f(med(r, "quietfault")), _f(med(r, "random")), _f(med(r, "grid")),
+    pub = [r for r in rows if r["split"] == "published"]
+    rows = [r for r in rows if r["split"] != "published"]
+    t = _md(["Variant", "Split", *(NAMES[m] for m in METHODS), "Expected check", "Named check", "Correct"],
+            [[r["id"], r["split"], *(_f(med(r, m)) for m in METHODS),
               scores[r["id"]]["expected"], scores[r["id"]]["named"], "yes" if scores[r["id"]]["correct"] else "no"]
              for r in rows])
     fx = _md(["Variant", "Smallest silent fault", "Severity", "Check added", "Smallest after the fix", "Severity"],
@@ -351,18 +391,18 @@ def results_md(data: dict) -> str:
                else ("no tested check works" if r["findings"] else "nothing to fix"),
                (r["after_fix"]["text"] or "none found") if "after_fix" in r else "",
                _f(r["after_fix"]["best_after"]) if "after_fix" in r else ""] for r in rows])
-    diff = [i | {"id": r["id"]} for r in rows if r["confirm"]["done"] for i in r["confirm"]["items"] if not i["agree"]]
+    diff = [i | {"id": r["id"]} for r in data["rows"] if r["confirm"]["done"] for i in r["confirm"]["items"] if not i["agree"]]
     out = [
         "# Evaluation results", "",
         f"Generated by `quietfault evaluate` on {data['created']}. Do not edit: every number comes from "
         f"`summary.json`, which is written by the same command.", "",
-        f"{data['budget']} runs per method and variant, random search repeated with {data['random_seeds']} seeds, "
-        f"small grids searched with {SMALL_SHARE:.0%} of their size.", "",
+        f"{data['budget']} runs per method and variant. Methods that make random choices ran with {data['seeds']} seeds; "
+        f"their median is shown. Small grids searched with {SMALL_SHARE:.0%} of their size.", "",
         "## Summary", "", headline_table(data["summary"]), "", "## Smallest severity and named check per variant", "", t,
-        "", "## Effect of the recommended check", "", fx, "", "## Backend disagreements", "",
+        "", "## Effect of the recommended check", "", fx, "", *_published(pub), "## Backend disagreements", "",
     ]
-    if any(not r["confirm"]["done"] for r in rows):
-        out.append("Confirmation on simavr was **not done**: " + data["summary"]["all"]["backends"]["reason"])
+    if any(not r["confirm"]["done"] for r in data["rows"]):
+        out.append("Confirmation on simavr was **not done**: " + next(iter(data["summary"].values()))["backends"].get("reason", ""))
     elif diff:
         out += [f"- {d['id']}, {d['scenario']}: {d['note']}" for d in diff]
     else:
@@ -397,11 +437,12 @@ def evaluate(split: str = "all", quick: bool = False) -> int:
 
     t0 = time.time()
     variants = [v for v in yaml.safe_load((EVAL_DIR / "variants.yaml").read_text()) if split in ("all", v["split"])]
-    budget, seeds, out = BUDGET, RANDOM_SEEDS, EVAL_DIR / "results"
+    variants.sort(key=lambda v: -SLOW.get(v["device"], 0))  # long jobs first, so that no core waits at the end
+    budget, seeds, out = BUDGET, SEEDS, EVAL_DIR / "results"
     if quick or split != "all":
         out = EVAL_DIR / "results-quick"
     if quick:
-        variants, budget, seeds = [v for v in variants if v["split"] == "dev"][::3], 800, range(1, 3)
+        variants, budget, seeds = [v for v in variants if v["split"] == "dev"][::7], 800, range(1, 3)
     out.mkdir(parents=True, exist_ok=True)
     if avr_missing():
         print(f"warning: confirmation on simavr will be marked 'not done': {avr_missing()}", file=sys.stderr)
@@ -412,27 +453,31 @@ def evaluate(split: str = "all", quick: bool = False) -> int:
         for n, row in enumerate(pool.map(_job, [(v, budget, seeds) for v in variants]), 1):
             rows.append(row)
             b = row["methods"]["quietfault"][0]["best"]
-            print(f"[{n:2}/{len(variants)}] {row['id']:<14} smallest silent severity {_f(b)}", flush=True)
+            print(f"[{n:2}/{len(variants)}] {row['id']:<18} smallest silent severity {_f(b)}", flush=True)
 
+    order = {v["id"]: n for n, v in enumerate(yaml.safe_load((EVAL_DIR / "variants.yaml").read_text()))}
+    rows.sort(key=lambda r: order[r["id"]])
     scores = score(rows)  # the key is opened only now
+    scored = [r for r in rows if r["split"] != "published"]
     summary = {}
     for name in ("dev", "test", "all"):
-        part = [r for r in rows if name in ("all", r["split"])]
+        part = [r for r in scored if name in ("all", r["split"])]
         if part:
             summary[name] = summarise(part, [s for s in scores if name in ("all", s["split"])])
     created = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-    data = {"created": created, "budget": budget, "random_seeds": len(seeds), "summary": summary, "scores": scores,
+    data = {"created": created, "budget": budget, "seeds": len(seeds), "summary": summary, "scores": scores,
             "machine": {"system": platform.platform(), "python": platform.python_version(), "workers": workers()},
             "seconds": round(time.time() - t0, 1), "rows": rows}
     (out / "summary.json").write_text(json.dumps(data, indent=1))
     with open(out / "variants.csv", "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["variant", "split", "quietfault", "random_median", "grid", "small_grid_minimum",
+        w.writerow(["variant", "split", *METHODS, "small_grid_minimum",
                     "small_grid_quietfault", "expected_check", "named_check", "correct"])
-        for r, s in zip(rows, scores):
+        for r, s in zip(scored, scores):
             w.writerow([r["id"], r["split"], *(_med([x["best"] for x in r["methods"][m]]) for m in METHODS),
-                        r["small"]["minimum"], r["small"]["quietfault"][0], s["expected"], s["named"], s["correct"]])
-    charts(rows, out, budget)
+                        r["small"]["minimum"], _med(r["small"]["best"]["quietfault"]), s["expected"], s["named"], s["correct"]])
+    test = [r for r in scored if r["split"] == "test"] or scored
+    charts(test, out, budget)
     (out / "RESULTS.md").write_text(results_md(data))
     if out.name == "results":
         fill_report(summary, budget, created)
