@@ -131,6 +131,17 @@ def _sign_test(wins: int, losses: int) -> float | None:
     return min(1.0, 2 * sum(comb(n, i) for i in range(k + 1)) / 2**n) if n else None
 
 
+def _seed_spread(per_variant: list[list[dict]]) -> float | None:
+    """How much the result depends on luck: worst seed against best seed,
+    averaged over the variants."""
+    out = []
+    for runs in per_variant:
+        best = [x["best"] for x in runs if x["best"] is not None]
+        if len(runs) > 1 and best:
+            out.append(max(best) / min(best) - 1)
+    return st.mean(out) if out else None
+
+
 def _reach(curve: list, target: float) -> int | None:
     return next((n for n, s in curve if s <= target + 1e-9), None)
 
@@ -155,6 +166,7 @@ def summarise(rows: list[dict], scores: list[dict]) -> dict:
             "median_ratio_to_best_known": _med(ratios),
             "reached_10pct": sum(x is not None for x in reach), "reach_of": len(reach),
             "median_runs_to_10pct": _med(reach),
+            "seed_spread": _seed_spread([r["methods"][m] for r in rows]),
         }
     for other in METHODS[1:]:
         w = t = lo = 0
@@ -325,6 +337,9 @@ def headline_table(s: dict) -> str:
     for m in METHODS:
         lines.append(row(f"{NAMES[m]}: variants that got within 10 % of the smallest known",
                          lambda x: f"{x[m]['reached_10pct']} of {x[m]['reach_of']}"))
+    for m in METHODS[:-1]:
+        lines.append(row(f"{NAMES[m]}: worst seed against best seed (mean difference)",
+                         lambda x: _pct(x[m]["seed_spread"])))
     lines += [
         row("QuietFault: runs needed to get within 10 % (median)",
             lambda x: _f(x["quietfault"]["median_runs_to_10pct"], 0)),
@@ -430,9 +445,20 @@ def write_all(data: dict, out: Path) -> None:
         fill_report(data["summary"], data["budget"], data["created"])
 
 
+def summaries(rows: list[dict], scores: list[dict]) -> dict:
+    out = {}
+    for name in ("dev", "test", "all"):
+        part = [r for r in rows if r["split"] != "published" and name in ("all", r["split"])]
+        if part:
+            out[name] = summarise(part, [s for s in scores if name in ("all", s["split"])])
+    return out
+
+
 def redraw() -> int:
     out = EVAL_DIR / "results"
-    write_all(json.loads((out / "summary.json").read_text()), out)
+    data = json.loads((out / "summary.json").read_text())
+    data["summary"] = summaries(data["rows"], data["scores"])  # derived from the stored runs again
+    write_all(data, out)
     print(f"Tables and charts written again from {out.relative_to(ROOT)}/summary.json; nothing was simulated.")
     return 0
 
@@ -485,12 +511,7 @@ def evaluate(split: str = "all", quick: bool = False) -> int:
     order = {v["id"]: n for n, v in enumerate(yaml.safe_load((EVAL_DIR / "variants.yaml").read_text()))}
     rows.sort(key=lambda r: order[r["id"]])
     scores = score(rows)  # the key is opened only now
-    scored = [r for r in rows if r["split"] != "published"]
-    summary = {}
-    for name in ("dev", "test", "all"):
-        part = [r for r in scored if name in ("all", r["split"])]
-        if part:
-            summary[name] = summarise(part, [s for s in scores if name in ("all", s["split"])])
+    summary = summaries(rows, scores)
     created = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     data = {"created": created, "budget": budget, "seeds": len(seeds), "summary": summary, "scores": scores,
             "machine": {"system": platform.platform(), "python": platform.python_version(), "workers": workers()},

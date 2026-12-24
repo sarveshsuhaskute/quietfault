@@ -215,6 +215,10 @@ Run on 2026-12-24 06:29 UTC with 3000 runs per method and variant.
 | Simulated annealing: variants that got within 10 % of the smallest known | 13 of 21 | 10 of 15 | 23 of 36 |
 | Random search: variants that got within 10 % of the smallest known | 1 of 21 | 1 of 15 | 2 of 36 |
 | Plain grid: variants that got within 10 % of the smallest known | 0 of 21 | 0 of 15 | 0 of 36 |
+| QuietFault: worst seed against best seed (mean difference) | 9.9 % | 1.8 % | 6.5 % |
+| Genetic algorithm: worst seed against best seed (mean difference) | 13.1 % | 13.8 % | 13.3 % |
+| Simulated annealing: worst seed against best seed (mean difference) | 13.1 % | 26.8 % | 18.8 % |
+| Random search: worst seed against best seed (mean difference) | 19.2 % | 16.3 % | 18.0 % |
 | QuietFault: runs needed to get within 10 % (median) | 1239 | 1106 | 1227 |
 | QuietFault against genetic algorithm | 8 smaller, 11 equal, 5 larger, p = 0.581 | 8 smaller, 4 equal, 4 larger, p = 0.388 | 16 smaller, 15 equal, 9 larger, p = 0.230 |
 | QuietFault against simulated annealing | 13 smaller, 6 equal, 5 larger, p = 0.096 | 7 smaller, 2 equal, 7 larger, p = 1.000 | 20 smaller, 8 equal, 12 larger, p = 0.215 |
@@ -261,7 +265,9 @@ silent failure. This is very unlikely to be chance.
 **Against strong methods.** The genetic algorithm and simulated annealing are real rivals. QuietFault was better than the genetic
 algorithm in 8 variants and worse in 4, and it was level with simulated annealing, 7 to 7. The sign test finds no significant
 difference. The advantage of QuietFault is reliability: it came within 10 % of the smallest known fault in 14 of 15 variants, the
-genetic algorithm in 8 and simulated annealing in 10. The three runs with different seeds also differ less. With fewer than about
+genetic algorithm in 8 and simulated annealing in 10. It also depends less on luck: with another
+search seed its result changes by about 2 % on average, that of the genetic algorithm by about 14 % and that of simulated
+annealing by about 27 %. With fewer than about
 1000 runs the two rivals are ahead, because QuietFault is still sweeping. So the special search is useful, but a standard genetic
 algorithm would also have been a good choice.
 

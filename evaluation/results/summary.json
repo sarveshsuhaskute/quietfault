@@ -13,7 +13,8 @@
     "median_ratio_to_best_known": 1.0175713122809384,
     "reached_10pct": 17,
     "reach_of": 21,
-    "median_runs_to_10pct": 1239
+    "median_runs_to_10pct": 1239,
+    "seed_spread": 0.09948386030861911
    },
    "genetic": {
     "runs_per_variant": 3000,
@@ -23,7 +24,8 @@
     "median_ratio_to_best_known": 1.0128117986909875,
     "reached_10pct": 13,
     "reach_of": 21,
-    "median_runs_to_10pct": 1292
+    "median_runs_to_10pct": 1292,
+    "seed_spread": 0.1305558018747759
    },
    "annealing": {
     "runs_per_variant": 2892,
@@ -33,7 +35,8 @@
     "median_ratio_to_best_known": 1.0239713759694764,
     "reached_10pct": 13,
     "reach_of": 21,
-    "median_runs_to_10pct": 1838
+    "median_runs_to_10pct": 1838,
+    "seed_spread": 0.13109981845715027
    },
    "random": {
     "runs_per_variant": 3000,
@@ -43,7 +46,8 @@
     "median_ratio_to_best_known": 1.3855681589209308,
     "reached_10pct": 1,
     "reach_of": 21,
-    "median_runs_to_10pct": null
+    "median_runs_to_10pct": null,
+    "seed_spread": 0.1922729288538837
    },
    "grid": {
     "runs_per_variant": 2997,
@@ -53,7 +57,8 @@
     "median_ratio_to_best_known": 1.3361742499424405,
     "reached_10pct": 0,
     "reach_of": 21,
-    "median_runs_to_10pct": null
+    "median_runs_to_10pct": null,
+    "seed_spread": null
    },
    "versus_genetic": {
     "wins": 8,
@@ -170,7 +175,8 @@
     "median_ratio_to_best_known": 1.0031113532807405,
     "reached_10pct": 14,
     "reach_of": 15,
-    "median_runs_to_10pct": 1106
+    "median_runs_to_10pct": 1106,
+    "seed_spread": 0.017752846086296393
    },
    "genetic": {
     "runs_per_variant": 3000,
@@ -180,7 +186,8 @@
     "median_ratio_to_best_known": 1.0579007953976851,
     "reached_10pct": 8,
     "reach_of": 15,
-    "median_runs_to_10pct": 2155
+    "median_runs_to_10pct": 2155,
+    "seed_spread": 0.137609668177291
    },
    "annealing": {
     "runs_per_variant": 2892,
@@ -190,7 +197,8 @@
     "median_ratio_to_best_known": 1.021639802770377,
     "reached_10pct": 10,
     "reach_of": 15,
-    "median_runs_to_10pct": 2078
+    "median_runs_to_10pct": 2078,
+    "seed_spread": 0.2684056456697396
    },
    "random": {
     "runs_per_variant": 3000,
@@ -200,7 +208,8 @@
     "median_ratio_to_best_known": 1.4255003435521831,
     "reached_10pct": 1,
     "reach_of": 15,
-    "median_runs_to_10pct": null
+    "median_runs_to_10pct": null,
+    "seed_spread": 0.1627984124729229
    },
    "grid": {
     "runs_per_variant": 2998,
@@ -210,7 +219,8 @@
     "median_ratio_to_best_known": 1.3783783783783783,
     "reached_10pct": 0,
     "reach_of": 15,
-    "median_runs_to_10pct": null
+    "median_runs_to_10pct": null,
+    "seed_spread": null
    },
    "versus_genetic": {
     "wins": 8,
@@ -326,7 +336,8 @@
     "median_ratio_to_best_known": 1.015191555485963,
     "reached_10pct": 31,
     "reach_of": 36,
-    "median_runs_to_10pct": 1227.0
+    "median_runs_to_10pct": 1227.0,
+    "seed_spread": 0.06542927104931798
    },
    "genetic": {
     "runs_per_variant": 3000,
@@ -336,7 +347,8 @@
     "median_ratio_to_best_known": 1.0432493295117684,
     "reached_10pct": 21,
     "reach_of": 36,
-    "median_runs_to_10pct": 1938.5
+    "median_runs_to_10pct": 1938.5,
+    "seed_spread": 0.13349491283415718
    },
    "annealing": {
     "runs_per_variant": 2892,
@@ -346,7 +358,8 @@
     "median_ratio_to_best_known": 1.0228055893699266,
     "reached_10pct": 23,
     "reach_of": 36,
-    "median_runs_to_10pct": 2026.5
+    "median_runs_to_10pct": 2026.5,
+    "seed_spread": 0.18831057979572918
    },
    "random": {
     "runs_per_variant": 3000,
@@ -356,7 +369,8 @@
     "median_ratio_to_best_known": 1.405534251236557,
     "reached_10pct": 2,
     "reach_of": 36,
-    "median_runs_to_10pct": null
+    "median_runs_to_10pct": null,
+    "seed_spread": 0.1799918803618167
    },
    "grid": {
     "runs_per_variant": 2997,
@@ -366,7 +380,8 @@
     "median_ratio_to_best_known": 1.363306520374583,
     "reached_10pct": 0,
     "reach_of": 36,
-    "median_runs_to_10pct": null
+    "median_runs_to_10pct": null,
+    "seed_spread": null
    },
    "versus_genetic": {
     "wins": 16,
