@@ -210,6 +210,6 @@ def list_devices() -> list[str]:
 @lru_cache(maxsize=None)
 def load_device(name: str) -> Device:
     folder = DEVICES_DIR / name
-    if not (folder / "device.yaml").exists():
+    if name not in list_devices():
         raise DeviceError(f"unknown device '{name}'. Available: {', '.join(list_devices())}")
     return _parse(name, folder)

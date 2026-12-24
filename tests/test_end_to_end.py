@@ -17,7 +17,7 @@ def test_end_to_end_on_each_device(device):
     assert runner.run(RunSpec(best["scenario"], (), 1)).verdict == SAFE
 
 
-def test_pair_mode_respects_the_limit_and_the_rule(tank):
+def test_tank_pair_mode_respects_the_limit_and_the_rule(tank):
     r = pair_search("tank", ["normal"], max_runs=600)
     assert r["runs"] <= 600
     runner = make_runner(tank, tank.shipped)

@@ -205,7 +205,8 @@ def explain(runner: Runner, scenario: str, faults: tuple[Fault, ...], seed: int,
         info["chain"] = [d.split(" (from")[0] for d in info["text"]]
         if wd:
             info["chain"].append("firmware " + wd["text"].split(",")[0])
-        info["chain"] += [hz.title.lower(), "no warning" if out.verdict == SILENT else "warning given"]
+        end = "warning given" if out.verdict == LOUD else ("warning too late" if out.warned else "no warning")
+        info["chain"] += [hz.title.lower(), end]
     info["markers"] = sorted(markers, key=lambda m: m["t"])
     info["series"] = series(device, tr, points)
     return info
@@ -245,4 +246,4 @@ def series(device: Device, tr: Traces, points: int) -> dict:
 
 def verdict_text(v: str) -> str:
     return {SAFE: "Safe: no hazard happened", LOUD: "Loud: the hazard happened, but a warning was given",
-            SILENT: "Silent: the hazard happened and nobody was warned"}[v]
+            SILENT: "Silent: the hazard happened and nobody was warned in time"}[v]
