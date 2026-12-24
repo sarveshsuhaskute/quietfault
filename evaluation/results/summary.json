@@ -1,5 +1,5 @@
 {
- "created": "2026-12-24 05:25 UTC",
+ "created": "2026-12-24 05:30 UTC",
  "budget": 3000,
  "random_seeds": 5,
  "summary": {
@@ -578,10 +578,10 @@
  ],
  "machine": {
   "system": "macOS-27.0-arm64-arm-64bit-Mach-O",
-  "python": "3.14.7",
+  "python": "3.15.2",
   "workers": 12
  },
- "seconds": 118.6,
+ "seconds": 124.9,
  "rows": [
   {
    "id": "tank-a",

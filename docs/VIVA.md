@@ -77,7 +77,8 @@ becomes the smallest silent fault.
 
 **23. How did you test the tool itself?**
 We made 24 firmware variants, most with one check removed or weakened. The answers are in a file that only the scoring step
-reads. Half of the variants were kept for the final test.
+reads. Half of the variants were kept for the final test. Some of them turned out to behave like
+development variants, which we state in the report.
 
 **24. How is a run reproducible?**
 The noise is computed from a seed, the sensor number and the time step. The same seed always gives the same result, on any

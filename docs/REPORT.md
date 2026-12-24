@@ -168,7 +168,7 @@ The other twelve were run only for the final evaluation.
 
 <!-- results:start (written by `quietfault evaluate`, do not edit) -->
 
-Run on 2026-12-24 05:25 UTC with 3000 runs per method and variant.
+Run on 2026-12-24 05:30 UTC with 3000 runs per method and variant.
 
 | Measure | dev | test | all |
 |---|---|---|---|
@@ -220,13 +220,15 @@ All tables are in [evaluation/results/RESULTS.md](../evaluation/results/RESULTS.
 **Search.** With the same number of runs, QuietFault found the smallest silent fault of the three methods in all 21 variants that
 have one, in the development half and in the test half. Random search and the plain grid found *a* silent failure in the same
 variants, so finding any silent failure is not hard here. Finding a small one is. The measure "relative to the smallest known"
-uses the best result of the three methods, not the true minimum, because the fine grid has millions of points.
+uses the best result of the three methods, not the true minimum, because the fine grid has millions of points. The advantage
+needs enough runs: the progress chart shows that below about 900 runs random search is ahead, because QuietFault is still
+sweeping. With a very small budget random search is the better choice.
 
 **Small grids.** Here the true minimum is known. QuietFault found it in 18 of 21 cases with a fifth of the runs. In three fridge
 variants it did not. In the worst one its result was more than 50 % above the minimum, while the plain grid hit the minimum
 exactly. The fridge has narrow silent regions, because the rate check or the range of the alarms makes most large faults loud.
-A search that follows good points can stay in the wrong region. This weakness was found in the final evaluation. We did not tune
-the search afterwards, because that would spoil the test half.
+A search that follows good points can stay in the wrong region. The two large misses are development variants, so this weakness
+was already visible there. We did not tune the search after the final evaluation, because that would spoil the test half.
 
 **Named check.** In 13 of 20 variants the first recommendation was exactly the check that had been removed or weakened. In the
 other seven the tool never named a wrong check. It answered "none", for two reasons. In two tank variants the remaining checks
@@ -258,6 +260,8 @@ reported as a disagreement.
 - Both backends share the same physical model. Their agreement says something about the firmware, not about the physics.
 - A stuck sensor is modelled as an exactly constant value. The stuck-sensor check profits from this.
 - We chose the variants and the limits of the checks ourselves. Other firmware may give other results.
+- The test half is less independent than planned. A weakened check that never fires behaves like a removed one, so some test
+  variants have the same smallest silent fault as a development variant (see the equal numbers in the results table).
 - "Smallest found" is not a proof. Only the small grids were searched completely.
 - The severity depends on its weights and on the longest allowed duration.
 
