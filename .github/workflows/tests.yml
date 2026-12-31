@@ -1,0 +1,66 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Quick: everything except the machine code checks, which are skipped here.
+  test:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install the packages and build the dashboard
+        run: make setup PY=python
+      - run: .venv/bin/python -m pytest -q -rs
+
+  # The tests that run the firmware as real AVR machine code. Building the
+  # toolchain is slow, so it is kept until setup_avr.sh or a library changes.
+  avr:
+    runs-on: macos-26
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+      - name: Install the libraries that avr-gcc needs
+        run: |
+          brew install gmp mpfr libmpc isl
+          echo "LIBS=$(brew list --versions gmp mpfr libmpc isl | shasum | cut -c1-12)" >> "$GITHUB_ENV"
+      - uses: actions/cache/restore@v6
+        id: toolchain
+        with:
+          path: ~/.quietfault/toolchain
+          key: avr-${{ runner.os }}-${{ runner.arch }}-${{ env.LIBS }}-${{ hashFiles('scripts/setup_avr.sh') }}
+      - name: Build the AVR toolchain
+        if: steps.toolchain.outputs.cache-hit != 'true'
+        run: make avr
+      - uses: actions/cache/save@v6 # before the tests, so a failing test does not throw it away
+        if: steps.toolchain.outputs.cache-hit != 'true'
+        with:
+          path: ~/.quietfault/toolchain
+          key: ${{ steps.toolchain.outputs.cache-primary-key }}
+      - name: Install the Python packages
+        run: make .venv/ready PY=python
+      - name: Check that the toolchain is found, so that no test is skipped for it
+        run: .venv/bin/python -c "from quietfault.build import avr_missing; import sys; sys.exit(avr_missing())"
+      - run: .venv/bin/python -m pytest -q -rs tests/test_confirm.py tests/test_end_to_end.py
